@@ -46,14 +46,17 @@ type Column struct {
 
 type Query struct {
 	// CodegenSQL is the stripped base query emitted as the Go const for
-	// :dynamicmany and dynamicone queries (where/order by suffixes removed). This should be
-	// empty for normal queries.
+	// :dynamicmany and dynamicone queries. This should be empty for normal queries.
 	CodegenSQL   string
 	DynamicWhere *DynamicNode
-	SQL          string
-	Metadata     metadata.Metadata
-	Columns      []*Column
-	Params       []Parameter
+	// DynamicTailPre and DynamicTailPost are the static clauses that followed a WHERE clause
+	// in a dynamic query.
+	DynamicTailPre  string // GROUP BY, HAVING, WINDOW
+	DynamicTailPost string // ORDER BY, LIMIT, OFFSET, FETCH, FOR
+	SQL             string
+	Metadata        metadata.Metadata
+	Columns         []*Column
+	Params          []Parameter
 
 	// Needed for CopyFrom
 	InsertIntoTable *ast.TableName

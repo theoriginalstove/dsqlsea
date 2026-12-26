@@ -12,6 +12,8 @@ type DynamicQuery struct {
 	Opts         []DynamicPredicate
 	Steps        []DynamicStep
 	SortColumns  []DynamicSortColumn
+	TailPre      string // static GROUP BY / HAVING / WINDOW, before a run-time ORDER BY
+	TailPost     string // static ORDER BY / LIMIT / OFFSET / FETCH / FOR, after it
 }
 
 type DynamicPredicate struct {
