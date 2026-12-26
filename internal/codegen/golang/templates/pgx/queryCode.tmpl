@@ -110,9 +110,15 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	if len(conds) > 0 {
 		query += " {{if gt $q.Dynamic.StaticCount 0}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
 	}
+	{{- if $q.Dynamic.TailPre}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
+	{{- end}}
 	if len(opts.orderBy) > 0 {
 		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
+	{{- if $q.Dynamic.TailPost}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
+	{{- end}}
 	row := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.QueryRow(ctx, query, queryParams...)
 	var {{$q.Ret.Name}} {{$q.Ret.Type}}
 	err := row.Scan({{$q.Ret.Scan}})
@@ -196,9 +202,15 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	if len(conds) > 0 {
 		query += " {{if gt $q.Dynamic.StaticCount 0}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
 	}
+	{{- if $q.Dynamic.TailPre}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
+	{{- end}}
 	if len(opts.orderBy) > 0 {
 		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
+	{{- if $q.Dynamic.TailPost}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
+	{{- end}}
 	rows, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Query(ctx, query, queryParams...)
 	if err != nil {
 		return nil, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", err){{else}}err{{end}}

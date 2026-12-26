@@ -282,6 +282,8 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			dq := &DynamicQuery{
 				StaticCount:  len(staticParams),
 				QuestionMark: req.Settings.GetEngine() == "mysql" || req.Settings.GetEngine() == "sqlite",
+				TailPre:      query.GetDynamicTailPre(),
+				TailPost:     query.GetDynamicTailPost(),
 			}
 			preds := make(map[string]DynamicPredicate, len(dynamicParams))
 			for _, p := range dynamicParams {

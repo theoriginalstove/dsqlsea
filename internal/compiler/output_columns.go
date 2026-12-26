@@ -672,7 +672,6 @@ func outputColumnRefs(res *ast.ResTarget, tables []*Table, node *ast.ColumnRef) 
 			continue
 		}
 		for _, c := range t.Columns {
-
 			if c.Name == name {
 				found += 1
 				cname := c.Name

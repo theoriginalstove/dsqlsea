@@ -167,6 +167,8 @@ func pluginQueries(r *compiler.Result) []*plugin.Query {
 			InsertIntoTable: iit,
 			DynamicOrderBy:  q.Metadata.DynamicSort,
 			DynamicWhere:    pluginDynamicNode(q.DynamicWhere),
+			DynamicTailPre:  q.DynamicTailPre,
+			DynamicTailPost: q.DynamicTailPost,
 		})
 	}
 	return out

@@ -105,9 +105,15 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	if len(conds) > 0 {
 		query += " {{if gt $q.Dynamic.StaticCount 0}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
 	}
+	{{- if $q.Dynamic.TailPre}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
+	{{- end}}
 	if len(opts.orderBy) > 0 {
 		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
+	{{- if $q.Dynamic.TailPost}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
+	{{- end}}
 {{- if eq $q.Cmd ":one"}}
 	row := q.db.QueryRowContext(ctx, query, queryParams...)
 	var {{$q.Ret.Name}} {{$q.Ret.Type}}

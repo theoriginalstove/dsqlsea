@@ -213,3 +213,59 @@ func (q *Queries) ListRecords(ctx context.Context, tenantID int64, opts ListReco
 	return items, nil
 }
 ```
+
+
+## Clauses after `WHERE`
+
+Anything that follows the `WHERE` clause is kept as written for `GROUP BY`, `HAVING`, `WINDOW`, `ORDER BY`, `LIMIT`, `OFFSET`, `FETCH`, and `FOR UPDATE`. This makes paged and filtered list into a single query:
+
+```sql
+-- name: ListRecentRecords :dynamicmany
+-- @dynamic name
+SELECT id, name, age, created_at
+FROM records
+WHERE tenant_id = sqlc.arg(tenant_id)
+AND name = sqlc.arg(name)
+ORDER BY created_at DESC, id DESC
+LIMIT 50
+```
+
+The generated function then adds the optional conditions first and the static clauses after them:
+
+```go
+if len(conds) > 0 {
+        query += " AND " + strings.Join(conds, " AND ")
+}
+query += " " + "ORDER BY created_at DESC, id DESC\nLIMIT 50"
+```
+
+### Order of the generated query
+
+The query is always assembled in the following order:
+1. The query up to its last required condition
+2. The optional `@dynamic` condiditions that were set
+3. `GROUP BY`, `HAVING`, `WINDOW`
+4. The `ORDER BY`, then `LIMIT`, `OFFSET`, `FETCH` and `FOR ...`
+
+
+### With `@dynamic-sort`
+
+A static limit is placed after the caller's `ORDER BY`: 
+
+```sql
+-- name: ListSortedRecords :dynamicmany
+-- @dynamic name
+-- @dynamic-sort name, age, created_at
+SELECT id, name, age, created_at FROM records
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND name = sqlc.arg(name)
+LIMIT 50;
+```
+
+A query can't have both a static `ORDER BY` and `@dynamic-sort`, and trying to generate your files will fail with the following error:
+
+```sh
+dynamic: a static ORDER BY cannot be combined with @dynamic-sort
+```
+
+You will need to use one or the other. If the caller must be able to change the order, list the columns in `@dynamic-sort` and leave the `ORDER BY` out of the query. This way you can pass in the `ORDER BY` by the generated option struct.

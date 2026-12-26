@@ -12,6 +12,85 @@ import (
 	"time"
 )
 
+const countRecordsByStatus = `-- name: CountRecordsByStatus :many
+SELECT status, count(*) AS total FROM records
+WHERE tenant_id = $1
+`
+
+type CountRecordsByStatusRow struct {
+	Status string
+	Total  int64
+}
+
+type CountRecordsByStatusOpts struct {
+	age     *int32
+	orderBy []string
+}
+
+func (o CountRecordsByStatusOpts) Age(v int32) CountRecordsByStatusOpts {
+	o.age = &v
+	return o
+}
+
+type CountRecordsByStatusOrderByColumn string
+
+const (
+	CountRecordsByStatusOrderByStatus CountRecordsByStatusOrderByColumn = "status"
+)
+
+func (o CountRecordsByStatusOpts) OrderBy(col CountRecordsByStatusOrderByColumn, desc bool) CountRecordsByStatusOpts {
+	dir := " ASC"
+	if desc {
+		dir = " DESC"
+	}
+	o.orderBy = append(o.orderBy, string(col)+dir)
+	return o
+}
+
+// CountRecordsByStatus counts a tenant's records per status, optionally only
+// those at or above a minimum age. The GROUP BY and HAVING go before the
+// caller's ORDER BY, the LIMIT after it.
+func (q *Queries) CountRecordsByStatus(ctx context.Context, tenantID int64, opts CountRecordsByStatusOpts) ([]CountRecordsByStatusRow, error) {
+	query := countRecordsByStatus
+	queryParams := []interface{}{tenantID}
+	conds := make([]string, 0, 1)
+	n := 1
+	_ = n
+	if opts.age != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.age >= $%d", n))
+		queryParams = append(queryParams, *opts.age)
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	query += " " + "GROUP BY status\nHAVING count(*) > 1"
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	query += " " + "LIMIT 10"
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountRecordsByStatusRow
+	for rows.Next() {
+		var i CountRecordsByStatusRow
+		if err := rows.Scan(&i.Status, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const excludeContacts = `-- name: ExcludeContacts :many
 SELECT id, name, age, status, created_at FROM records
 WHERE tenant_id = $1
@@ -104,6 +183,59 @@ func (q *Queries) ExcludeContacts(ctx context.Context, tenantID int64, opts Excl
 		return nil, err
 	}
 	return items, nil
+}
+
+const getNewestRecord = `-- name: GetNewestRecord :one
+SELECT id, name, age, created_at FROM records
+WHERE tenant_id = $1
+`
+
+type GetNewestRecordRow struct {
+	ID        int64
+	Name      string
+	Age       int32
+	CreatedAt time.Time
+}
+
+type GetNewestRecordOpts struct {
+	name    *string
+	orderBy []string
+}
+
+func (o GetNewestRecordOpts) Name(v string) GetNewestRecordOpts {
+	o.name = &v
+	return o
+}
+
+// GetNewestRecord returns a tenant's newest record, optionally narrowed by an
+// exact name.
+func (q *Queries) GetNewestRecord(ctx context.Context, tenantID int64, opts GetNewestRecordOpts) (GetNewestRecordRow, error) {
+	query := getNewestRecord
+	queryParams := []interface{}{tenantID}
+	conds := make([]string, 0, 1)
+	n := 1
+	_ = n
+	if opts.name != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.name = $%d", n))
+		queryParams = append(queryParams, *opts.name)
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	query += " " + "ORDER BY created_at DESC, id DESC\nLIMIT 1"
+	row := q.db.QueryRowContext(ctx, query, queryParams...)
+	var i GetNewestRecordRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Age,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getRecord = `-- name: GetRecord :one
@@ -273,6 +405,75 @@ func (q *Queries) ListActiveRecords(ctx context.Context, arg ListActiveRecordsPa
 	return items, nil
 }
 
+const listRecentRecords = `-- name: ListRecentRecords :many
+SELECT id, name, age, created_at FROM records
+WHERE tenant_id = $1
+`
+
+type ListRecentRecordsRow struct {
+	ID        int64
+	Name      string
+	Age       int32
+	CreatedAt time.Time
+}
+
+type ListRecentRecordsOpts struct {
+	name    *string
+	orderBy []string
+}
+
+func (o ListRecentRecordsOpts) Name(v string) ListRecentRecordsOpts {
+	o.name = &v
+	return o
+}
+
+// ListRecentRecords returns a tenant's newest records, optionally narrowed by
+// an exact name, one page at a time.
+func (q *Queries) ListRecentRecords(ctx context.Context, tenantID int64, opts ListRecentRecordsOpts) ([]ListRecentRecordsRow, error) {
+	query := listRecentRecords
+	queryParams := []interface{}{tenantID}
+	conds := make([]string, 0, 1)
+	n := 1
+	_ = n
+	if opts.name != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.name = $%d", n))
+		queryParams = append(queryParams, *opts.name)
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	query += " " + "ORDER BY created_at DESC, id DESC\nLIMIT 50"
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecentRecordsRow
+	for rows.Next() {
+		var i ListRecentRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Age,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecords = `-- name: ListRecords :many
 SELECT id, name, age, created_at FROM records
 WHERE tenant_id = $1
@@ -347,6 +548,91 @@ func (q *Queries) ListRecords(ctx context.Context, tenantID int64, opts ListReco
 	var items []ListRecordsRow
 	for rows.Next() {
 		var i ListRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Age,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSortedRecords = `-- name: ListSortedRecords :many
+SELECT id, name, age, created_at FROM records
+WHERE tenant_id = $1
+`
+
+type ListSortedRecordsRow struct {
+	ID        int64
+	Name      string
+	Age       int32
+	CreatedAt time.Time
+}
+
+type ListSortedRecordsOpts struct {
+	name    *string
+	orderBy []string
+}
+
+func (o ListSortedRecordsOpts) Name(v string) ListSortedRecordsOpts {
+	o.name = &v
+	return o
+}
+
+type ListSortedRecordsOrderByColumn string
+
+const (
+	ListSortedRecordsOrderByName      ListSortedRecordsOrderByColumn = "name"
+	ListSortedRecordsOrderByAge       ListSortedRecordsOrderByColumn = "age"
+	ListSortedRecordsOrderByCreatedAt ListSortedRecordsOrderByColumn = "created_at"
+)
+
+func (o ListSortedRecordsOpts) OrderBy(col ListSortedRecordsOrderByColumn, desc bool) ListSortedRecordsOpts {
+	dir := " ASC"
+	if desc {
+		dir = " DESC"
+	}
+	o.orderBy = append(o.orderBy, string(col)+dir)
+	return o
+}
+
+// ListSortedRecords keeps its static LIMIT after the caller's ORDER BY.
+func (q *Queries) ListSortedRecords(ctx context.Context, tenantID int64, opts ListSortedRecordsOpts) ([]ListSortedRecordsRow, error) {
+	query := listSortedRecords
+	queryParams := []interface{}{tenantID}
+	conds := make([]string, 0, 1)
+	n := 1
+	_ = n
+	if opts.name != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.name = $%d", n))
+		queryParams = append(queryParams, *opts.name)
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	query += " " + "LIMIT 50"
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSortedRecordsRow
+	for rows.Next() {
+		var i ListSortedRecordsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
