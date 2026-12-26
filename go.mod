@@ -2,6 +2,8 @@ module github.com/theoriginalstove/dsqlsea
 
 go 1.27.5
 
+toolchain go1.27.5
+
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
 	github.com/cubicdaiya/gonp v1.0.4
