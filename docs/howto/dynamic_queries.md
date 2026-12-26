@@ -17,6 +17,8 @@ CREATE TABLE records (
 
 To generate a dynamic query, annotate a query with `:dynamicmany` or `:dynamicone`, and then specify which columns from the select query will be optional parameters with `@dynamic` or `@dynamic-sort`. These columns will be required to use the macro `sqlc.arg(<column_name>)`.
 
+### Postgres with `pgx` example:
+
 ```sql query.sql
 -- query.sql
 
