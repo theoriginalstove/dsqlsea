@@ -10,6 +10,7 @@ import (
 
 	core "github.com/theoriginalstove/dsqlsea/internal/analysis"
 	"github.com/theoriginalstove/dsqlsea/internal/config"
+	_ "github.com/theoriginalstove/dsqlsea/internal/engine/sqlite/sqliteext"
 	"github.com/theoriginalstove/dsqlsea/internal/shfmt"
 	"github.com/theoriginalstove/dsqlsea/internal/sql/ast"
 	"github.com/theoriginalstove/dsqlsea/internal/sql/catalog"
