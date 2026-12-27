@@ -10,7 +10,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/hexon/mysqltsv v0.2.2
 	github.com/jackc/pgconn v1.14.3
-	github.com/jackc/pgtype v1.14.0
+	github.com/jackc/pgtype v1.14.4
 	github.com/jackc/pgx/v4 v4.18.3
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/lib/pq v1.12.3
