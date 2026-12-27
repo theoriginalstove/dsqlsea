@@ -12,7 +12,7 @@ require (
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/google/cel-go v0.31.0
 	github.com/google/go-cmp v0.7.0
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jinzhu/inflection v1.0.0
 	github.com/lib/pq v1.12.3
 	github.com/ncruces/go-sqlite3 v0.39.0
