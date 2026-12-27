@@ -114,20 +114,6 @@ func run(current, next string, realmode bool) error {
 	}
 
 	{
-		p := filepath.Join("internal", "endtoend", "testdata")
-		if err := filepath.Walk(p, walker); err != nil {
-			return err
-		}
-	}
-
-	{
-		p := filepath.Join("examples")
-		if err := filepath.Walk(p, walker); err != nil {
-			return err
-		}
-	}
-
-	{
 		p := filepath.Join("docs")
 		if err := filepath.Walk(p, walker); err != nil {
 			return err

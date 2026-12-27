@@ -1,12 +1,12 @@
 # Cut a release: bump the version, verify, commit, tag.
 #
 # The version is committed data, not a build-time value — it lives in
-# internal/info/facts.go and in ~2800 generated golden files. A tag points at a
-# commit that already exists, so release.yml (which runs on the tag) can only
-# verify the version, never set it. The bump has to happen first, and doing it
-# by hand is what let v0.2.0 ship with v0.1.0 still in facts.go.
+# internal/info/facts.go. A tag points at a commit that already exists, so
+# release.yml (which runs on the tag) can only verify the version, never set it.
+# The bump has to happen first, and doing it by hand is what let v0.2.0 ship
+# with v0.1.0 still in facts.go.
 #
-# This runs the bump, proves the tree agrees with itself, and only then tags.
+# This runs the bump, checks it took effect, runs the tests, and only then tags.
 name: release prep
 
 on:
@@ -76,7 +76,7 @@ jobs:
             -n "${{ steps.versions.outputs.next }}" -w
           echo "files changed: $(git status --porcelain | wc -l)"
 
-      - name: Verify the tree agrees with itself
+      - name: Verify the bump took effect
         run: |
           set -euo pipefail
           want="v${{ steps.versions.outputs.next }}"
@@ -85,18 +85,10 @@ jobs:
             echo "::error::info.Version is ${got} after the bump, expected ${want}"
             exit 1
           fi
-          found=$(grep -rhoE '^//   dsqlsea v[0-9]+\.[0-9]+\.[0-9]+' \
-            internal/endtoend/testdata examples | sort -u || true)
-          bad=$(echo "$found" | grep -v "^//   dsqlsea ${want}$" || true)
-          if [ -n "$bad" ]; then
-            echo "::error::generated files still reference other versions:"
-            echo "$bad"
-            exit 1
-          fi
-          echo "info.Version and all generated files report ${want}"
+          echo "info.Version reports ${want}"
 
-      # The goldens carry the version, so a bump is exactly the change these
-      # tests exist to catch. Running them here means a bad release never gets
+      # Generated output embeds info.Version, so run the full suite against the
+      # bumped tree. Running it here means a bad release never gets
       # tagged, rather than being caught after the fact.
       - name: Start databases
         run: |
