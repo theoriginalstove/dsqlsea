@@ -168,11 +168,13 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 		}
 	}
 	var dynamicWhere *DynamicNode
+	var wantTail bool
 	if md.Dynamic {
 		sel, ok := raw.Stmt.(*ast.SelectStmt)
 		if !ok {
 			return nil, fmt.Errorf("dynamic query %q must be a SELECT", name)
 		}
+		wantTail = hasStaticTail(sel)
 		dynamicWhere, err = buildDynamicTree(sel.WhereClause, anlys.Parameters, md)
 		if err != nil {
 			return nil, err
@@ -201,13 +203,19 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 		return nil, err
 	}
 
+	if wantTail && codegenSQL.Base != "" && codegenSQL.TailPre == "" && codegenSQL.TailPost == "" {
+		return nil, fmt.Errorf("dynamic query %q: could not keep the clauses after WHERE", name)
+	}
+
 	return &Query{
 		RawStmt:         raw,
 		Metadata:        md,
 		Params:          anlys.Parameters,
 		Columns:         anlys.Columns,
 		SQL:             trimmed,
-		CodegenSQL:      codegenSQL,
+		CodegenSQL:      codegenSQL.Base,
+		DynamicTailPre:  codegenSQL.TailPre,
+		DynamicTailPost: codegenSQL.TailPost,
 		DynamicWhere:    dynamicWhere,
 		InsertIntoTable: anlys.Table,
 	}, nil

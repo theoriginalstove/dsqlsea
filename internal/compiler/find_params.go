@@ -38,15 +38,13 @@ type paramSearch struct {
 	limitOffset ast.Node
 }
 
-type limitCount struct {
-}
+type limitCount struct{}
 
 func (l *limitCount) Pos() int {
 	return 0
 }
 
-type limitOffset struct {
-}
+type limitOffset struct{}
 
 func (l *limitOffset) Pos() int {
 	return 0

@@ -101,6 +101,8 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 		md           metadata.Metadata
 		questionMark bool // ? placeholders (MySQL/SQLite) instead of $N
 		want         string
+		wantPre      string
+		wantPost     string
 		wantErr      bool
 	}{
 		{
@@ -244,6 +246,236 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			want: "SELECT id, name FROM records\n" +
 				"WHERE tenant_id = ?",
 		},
+		{
+			name: "static ORDER BY and LIMIT after dynamic predicate",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY at desc, id desc LIMIT 50",
+			params: []Parameter{param(1, "org"), param(2, "kind")},
+			md: metadata.Metadata{
+				Dynamic: true,
+				DynamicParams: map[string]string{
+					"kind": "eq",
+				},
+			},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "ORDER BY at desc, id desc LIMIT 50",
+		},
+		{
+			name: "static ORDER BY only",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY at DESC",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "ORDER BY at DESC",
+		},
+		{
+			name: "static LIMIT only",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "lowercase tail keywords on separate lines",
+			sql: "select id, at from ev\n" +
+				"where org_id = $1 and kind = $2\n" +
+				"order by at desc\n" +
+				"limit 50 offset 10",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "select id, at from ev\nwhere org_id = $1",
+			wantPost: "order by at desc\nlimit 50 offset 10",
+		},
+		{
+			name: "GROUP BY goes before the run-time ORDER BY, LIMIT after",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:  "GROUP BY kind",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "GROUP BY and HAVING with nothing after",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > 10",
+			params:  []Parameter{param(1, "org"), param(2, "kind")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:    "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre: "GROUP BY kind\nHAVING count(*) > 10",
+		},
+		{
+			name: "full tail: ORDER BY inside a WINDOW definition is not the cut",
+			sql: "SELECT kind, count(*) AS n, rank() OVER w AS r FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > 10\n" +
+				"WINDOW w AS (ORDER BY count(*) DESC)\n" +
+				"ORDER BY n DESC\n" +
+				"LIMIT 50",
+			params: []Parameter{param(1, "org"), param(2, "kind")},
+			md:     metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:   "SELECT kind, count(*) AS n, rank() OVER w AS r FROM ev\nWHERE org_id = $1",
+			wantPre: "GROUP BY kind\n" +
+				"HAVING count(*) > 10\n" +
+				"WINDOW w AS (ORDER BY count(*) DESC)",
+			wantPost: "ORDER BY n DESC\nLIMIT 50",
+		},
+		{
+			name: "tail keywords inside a subquery are not the cut",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > (SELECT 1 ORDER BY 1 LIMIT 1)\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:  "GROUP BY kind\nHAVING count(*) > (SELECT 1 ORDER BY 1 LIMIT 1)",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "tail keywords inside a string literal are not the cut",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING max(outcome) <> 'order by it''s limit'\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:  "GROUP BY kind\nHAVING max(outcome) <> 'order by it''s limit'",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "a tail keyword must be a whole word",
+			sql: "SELECT forum, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY forum, limit_at, offset_id\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT forum, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:  "GROUP BY forum, limit_at, offset_id",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "entirely dynamic where clause keeps its tail",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE kind = $1\n" +
+				"ORDER BY at DESC LIMIT 50",
+			params:   []Parameter{param(1, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT id, at FROM ev",
+			wantPost: "ORDER BY at DESC LIMIT 50",
+		},
+		{
+			name: "tail after a dynamic NOT group",
+			sql: "SELECT id, name, status FROM records\n" +
+				"WHERE tenant_id = $1\n" +
+				"  AND NOT (name = $2 OR status = $3)\n" +
+				"ORDER BY id LIMIT 10",
+			params:   []Parameter{param(1, "tenant_id"), param(2, "name"), param(3, "status")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"name": "", "status": ""}},
+			want:     "SELECT id, name, status FROM records\nWHERE tenant_id = $1",
+			wantPost: "ORDER BY id LIMIT 10",
+		},
+		{
+			name: "tail after an IN slice, question marks",
+			sql: "SELECT id, name FROM records\n" +
+				"WHERE tenant_id = ?\n" +
+				"  AND id IN (?)\n" +
+				"ORDER BY id LIMIT 10 FOR UPDATE",
+			params:       []Parameter{param(1, "tenant_id"), param(2, "ids")},
+			md:           metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"ids": ""}},
+			questionMark: true,
+			want:         "SELECT id, name FROM records\nWHERE tenant_id = ?",
+			wantPost:     "ORDER BY id LIMIT 10 FOR UPDATE",
+		},
+		{
+			name: "dynamic sort with a static LIMIT is allowed",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"LIMIT 50",
+			params: []Parameter{param(1, "org"), param(2, "kind")},
+			md: metadata.Metadata{
+				Dynamic:       true,
+				DynamicParams: map[string]string{"kind": ""},
+				DynamicSort:   []string{"at", "id"},
+			},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "dynamic sort with a static ORDER BY is rejected",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY at DESC LIMIT 50",
+			params: []Parameter{param(1, "org"), param(2, "kind")},
+			md: metadata.Metadata{
+				Dynamic:       true,
+				DynamicParams: map[string]string{"kind": ""},
+				DynamicSort:   []string{"at", "id"},
+			},
+			wantErr: true,
+		},
+		{
+			name: "static parameter in the tail is rejected",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY at DESC LIMIT $3",
+			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			wantErr: true,
+		},
+		{
+			name: "sort only: static LIMIT goes after the run-time ORDER BY",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org")},
+			md:       metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "sort only: no tail keeps the whole query as the base",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1",
+			params: []Parameter{param(1, "org")},
+			md:     metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			want:   "SELECT id, at FROM ev\nWHERE org_id = $1",
+		},
+		{
+			name: "sort only: static ORDER BY is rejected",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"ORDER BY at DESC",
+			params:  []Parameter{param(1, "org")},
+			md:      metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			wantErr: true,
+		},
+		{
+			name: "sort only: ORDER BY inside OVER in the select list is not the cut",
+			sql: "SELECT id, rank() OVER (ORDER BY at) AS r FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org")},
+			md:       metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			want:     "SELECT id, rank() OVER (ORDER BY at) AS r FROM ev\nWHERE org_id = $1",
+			wantPost: "LIMIT 50",
+		},
 	}
 
 	for _, tt := range tests {
@@ -258,8 +490,8 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got != tt.want {
-				t.Fatalf("buildDynamicCodegenSQL mismatch\n got: %q\nwant: %q", got, tt.want)
+			if got.Base != tt.want || got.TailPre != tt.wantPre || got.TailPost != tt.wantPost {
+				t.Fatalf("buildDynamicCodegenSQL mismatch\n got: %q\nwant: base %q pre %q post %q", got, tt.want, tt.wantPre, tt.wantPost)
 			}
 		})
 	}

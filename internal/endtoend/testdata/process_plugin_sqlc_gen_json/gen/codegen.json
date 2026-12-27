@@ -69923,7 +69923,9 @@
       "filename": "query.sql",
       "insert_into_table": null,
       "dynamic_order_by": [],
-      "dynamic_where": null
+      "dynamic_where": null,
+      "dynamic_tail_pre": "",
+      "dynamic_tail_post": ""
     },
     {
       "text": "SELECT id, name, bio FROM authors\nORDER BY name",
@@ -70020,7 +70022,9 @@
       "filename": "query.sql",
       "insert_into_table": null,
       "dynamic_order_by": [],
-      "dynamic_where": null
+      "dynamic_where": null,
+      "dynamic_tail_pre": "",
+      "dynamic_tail_post": ""
     },
     {
       "text": "INSERT INTO authors (\n          name, bio\n) VALUES (\n  $1, $2\n)\nRETURNING id, name, bio",
@@ -70184,7 +70188,9 @@
         "name": "authors"
       },
       "dynamic_order_by": [],
-      "dynamic_where": null
+      "dynamic_where": null,
+      "dynamic_tail_pre": "",
+      "dynamic_tail_post": ""
     },
     {
       "text": "DELETE FROM authors\nWHERE id = $1",
@@ -70228,7 +70234,9 @@
       "filename": "query.sql",
       "insert_into_table": null,
       "dynamic_order_by": [],
-      "dynamic_where": null
+      "dynamic_where": null,
+      "dynamic_tail_pre": "",
+      "dynamic_tail_post": ""
     }
   ],
   "sqlc_version": "v0.2.2",
