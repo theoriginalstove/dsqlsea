@@ -6,6 +6,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/theoriginalstove/dsqlsea/internal/cmd"
 	"github.com/theoriginalstove/dsqlsea/internal/config"
+	"github.com/theoriginalstove/dsqlsea/internal/info"
 	"github.com/theoriginalstove/dsqlsea/internal/opts"
 	"github.com/theoriginalstove/dsqlsea/internal/sqlcdebug"
 	"github.com/theoriginalstove/dsqlsea/internal/sqltest/docker"
@@ -317,9 +319,15 @@ func TestReplay(t *testing.T) {
 	}
 }
 
+var goldenVersion = regexp.MustCompile(`(?m)(^//   dsqlsea |"sqlc_version": "|"SQLC_VERSION=)v\d+\.\d+\.\d+`)
+
+func withCurrentVersion(golden string) string {
+	return goldenVersion.ReplaceAllString(golden, "${1}"+info.Version)
+}
+
 func cmpDirectory(t *testing.T, dir string, actual map[string]string) {
 	expected := map[string]string{}
-	var ff = func(path string, file os.FileInfo, err error) error {
+	ff := func(path string, file os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -354,7 +362,7 @@ func cmpDirectory(t *testing.T, dir string, actual map[string]string) {
 		if err != nil {
 			return err
 		}
-		expected[path] = string(blob)
+		expected[path] = withCurrentVersion(string(blob))
 		return nil
 	}
 	if err := filepath.Walk(dir, ff); err != nil {
