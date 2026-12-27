@@ -59,7 +59,7 @@ func (o {{$q.MethodName}}Opts) OrderBy(col {{$q.MethodName}}OrderByColumn, desc 
 {{end -}}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ({{if eq $q.Cmd ":one"}}{{$q.Ret.DefineType}}{{else}}[]{{$q.Ret.DefineType}}{{end}}, error) {
 	query := {{$q.ConstantName}}
-	queryParams := []interface{}{ {{$q.Arg.Params}} }
+	queryParams := []interface{}{ {{$q.Dynamic.HeadArgs}} }
 	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
 	n := {{$q.Dynamic.StaticCount}}
 	_ = n
@@ -113,6 +113,29 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	}
 	{{- if $q.Dynamic.TailPost}}
 	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
+	{{- end}}
+	{{- range $q.Dynamic.TailParts}}
+	{{- if not .HasParam}}
+	query += " " + {{printf "%q" .Prefix}}
+	{{- else if .Optional}}
+	if opts.{{.VarName}} != nil {
+		{{- if $q.Dynamic.QuestionMark}}
+		query += " " + {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}}
+		{{- else}}
+		n++
+		query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
+		{{- end}}
+		queryParams = append(queryParams, *opts.{{.VarName}})
+	}
+	{{- else}}
+	{{- if $q.Dynamic.QuestionMark}}
+	query += " " + {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}}
+	{{- else}}
+	n++
+	query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
+	{{- end}}
+	queryParams = append(queryParams, {{.Arg}})
+	{{- end}}
 	{{- end}}
 {{- if eq $q.Cmd ":one"}}
 	row := q.db.QueryRowContext(ctx, query, queryParams...)

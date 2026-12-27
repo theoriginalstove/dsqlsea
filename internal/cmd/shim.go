@@ -157,18 +157,19 @@ func pluginQueries(r *compiler.Result) []*plugin.Query {
 			text = q.CodegenSQL
 		}
 		out = append(out, &plugin.Query{
-			Name:            q.Metadata.Name,
-			Cmd:             q.Metadata.Cmd,
-			Text:            text,
-			Comments:        q.Metadata.Comments,
-			Columns:         columns,
-			Params:          params,
-			Filename:        q.Metadata.Filename,
-			InsertIntoTable: iit,
-			DynamicOrderBy:  q.Metadata.DynamicSort,
-			DynamicWhere:    pluginDynamicNode(q.DynamicWhere),
-			DynamicTailPre:  q.DynamicTailPre,
-			DynamicTailPost: q.DynamicTailPost,
+			Name:             q.Metadata.Name,
+			Cmd:              q.Metadata.Cmd,
+			Text:             text,
+			Comments:         q.Metadata.Comments,
+			Columns:          columns,
+			Params:           params,
+			Filename:         q.Metadata.Filename,
+			InsertIntoTable:  iit,
+			DynamicOrderBy:   q.Metadata.DynamicSort,
+			DynamicWhere:     pluginDynamicNode(q.DynamicWhere),
+			DynamicTailPre:   q.DynamicTailPre,
+			DynamicTailPost:  q.DynamicTailPost,
+			DynamicTailParts: pluginDynamicTailParts(q.DynamicTailParts),
 		})
 	}
 	return out
@@ -244,6 +245,22 @@ func pluginDynamicNode(n *compiler.DynamicNode) *plugin.DynamicNode {
 	}
 	for _, c := range n.Children {
 		out.Children = append(out.Children, pluginDynamicNode(c))
+	}
+	return out
+}
+
+func pluginDynamicTailParts(parts []compiler.DynamicTailPart) []*plugin.DynamicTailPart {
+	if len(parts) == 0 {
+		return nil
+	}
+	out := make([]*plugin.DynamicTailPart, 0, len(parts))
+	for _, p := range parts {
+		out = append(out, &plugin.DynamicTailPart{
+			Prefix:      p.Prefix,
+			Suffix:      p.Suffix,
+			ParamNumber: int32(p.Number),
+			Optional:    p.Optional,
+		})
 	}
 	return out
 }

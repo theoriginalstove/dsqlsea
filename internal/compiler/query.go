@@ -53,10 +53,12 @@ type Query struct {
 	// in a dynamic query.
 	DynamicTailPre  string // GROUP BY, HAVING, WINDOW
 	DynamicTailPost string // ORDER BY, LIMIT, OFFSET, FETCH, FOR
-	SQL             string
-	Metadata        metadata.Metadata
-	Columns         []*Column
-	Params          []Parameter
+	// DynamicTailParts are the clauses from the first parameterised LIMIT or OFFSET
+	DynamicTailParts []DynamicTailPart
+	SQL              string
+	Metadata         metadata.Metadata
+	Columns          []*Column
+	Params           []Parameter
 
 	// Needed for CopyFrom
 	InsertIntoTable *ast.TableName
@@ -68,4 +70,12 @@ type Query struct {
 type Parameter struct {
 	Number int
 	Column *Column
+}
+
+// DynamicTailPart is one clause of the tail that follows TailPost.
+type DynamicTailPart struct {
+	Prefix   string // text before the placeholder, e.g. "limit"
+	Suffix   string // text after the placeholder, e.g. "::int"
+	Number   int
+	Optional bool // if the parameter is @dynamic then we should leave the clause out when unset
 }

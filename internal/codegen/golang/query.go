@@ -43,6 +43,29 @@ func (v QueryValue) isEmpty() bool {
 	return v.Typ == "" && v.Name == "" && v.Struct == nil
 }
 
+func (v QueryValue) paramExprs() []string {
+	if v.isEmpty() {
+		return nil
+	}
+	var out []string
+	if v.Struct == nil {
+		if !v.Column.IsSqlcSlice && strings.HasPrefix(v.Typ, "[]") && v.Typ != "[]byte" && !v.SQLDriver.IsPGX() {
+			out = append(out, "pq.Array("+escape(v.Name)+")")
+		} else {
+			out = append(out, escape(v.Name))
+		}
+	} else {
+		for _, f := range v.Struct.Fields {
+			if !f.HasSqlcSlice() && strings.HasPrefix(f.Type, "[]") && f.Type != "[]byte" && !v.SQLDriver.IsPGX() {
+				out = append(out, "pq.Array("+escape(v.VariableForField(f))+")")
+			} else {
+				out = append(out, escape(v.VariableForField(f)))
+			}
+		}
+	}
+	return out
+}
+
 type Argument struct {
 	Name string
 	Type string
@@ -136,30 +159,7 @@ func (v QueryValue) UniqueFields() []Field {
 }
 
 func (v QueryValue) Params() string {
-	if v.isEmpty() {
-		return ""
-	}
-	var out []string
-	if v.Struct == nil {
-		if !v.Column.IsSqlcSlice && strings.HasPrefix(v.Typ, "[]") && v.Typ != "[]byte" && !v.SQLDriver.IsPGX() {
-			out = append(out, "pq.Array("+escape(v.Name)+")")
-		} else {
-			out = append(out, escape(v.Name))
-		}
-	} else {
-		for _, f := range v.Struct.Fields {
-			if !f.HasSqlcSlice() && strings.HasPrefix(f.Type, "[]") && f.Type != "[]byte" && !v.SQLDriver.IsPGX() {
-				out = append(out, "pq.Array("+escape(v.VariableForField(f))+")")
-			} else {
-				out = append(out, escape(v.VariableForField(f)))
-			}
-		}
-	}
-	if len(out) <= 3 {
-		return strings.Join(out, ",")
-	}
-	out = append(out, "")
-	return "\n" + strings.Join(out, ",\n")
+	return joinParamExprs(v.paramExprs())
 }
 
 func (v QueryValue) ColumnNames() []string {
@@ -306,4 +306,13 @@ func (q Query) TableIdentifierForMySQL() string {
 		}
 	}
 	return strings.Join(escapedNames, ".")
+}
+
+// joinParamExprs formats argument expressions for a call: on one line up to
+// three, one per line beyond that.
+func joinParamExprs(out []string) string {
+	if len(out) <= 3 {
+		return strings.Join(out, ",")
+	}
+	return "\n" + strings.Join(out, ",\n") + ",\n"
 }

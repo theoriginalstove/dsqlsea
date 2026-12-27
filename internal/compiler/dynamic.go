@@ -3,6 +3,7 @@ package compiler
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,13 +12,20 @@ import (
 	"github.com/theoriginalstove/dsqlsea/internal/sql/astutils"
 )
 
-var errStaticOrderBy = errors.New("dynamic: a static ORDER BY cannot be combined with @dynamic-sort")
+var (
+	errStaticOrderBy       = errors.New("dynamic: a static ORDER BY cannot be combined with @dynamic-sort")
+	errTailParam           = errors.New("dynamic: after WHERE, parameters are only supported in LIMIT and OFFSET")
+	errSplitTail           = errors.New("dynamic: could not split the clauses after WHERE")
+	errSingleParam         = errors.New("dynamic: LIMIT and OFFSET take one parameter each")
+	errOptionalLimitOffset = errors.New("dynamic: LIMIT cannot be @dynamic when the query has an OFFSET: this engine does not allow OFFSET without LIMIT")
+)
 
 // dynamicSQL is a dynamic query's SQL split around its runtime parts
 type dynamicSQL struct {
-	Base     string
-	TailPre  string
-	TailPost string
+	Base      string
+	TailPre   string
+	TailPost  string
+	TailParts []DynamicTailPart
 }
 
 func dynamicOperator(n *ast.A_Expr) (string, bool) {
@@ -62,65 +70,94 @@ func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata
 		return dynamicSQL{}, nil
 	}
 
-	if len(md.DynamicParams) == 0 {
-		if len(md.DynamicSort) == 0 {
-			return dynamicSQL{}, nil
-		}
-
-		start, pre, post := splitDynamicTail(sql, 0)
-		if keywordAt(post, 0, "ORDER") {
-			return dynamicSQL{}, errStaticOrderBy
-		}
-		return dynamicSQL{Base: strings.TrimRight(sql[:start], " \t\n"), TailPre: pre, TailPost: post}, nil
+	if len(md.DynamicParams) == 0 && len(md.DynamicSort) == 0 {
+		return dynamicSQL{}, nil
 	}
 
-	staticCount := 0
-	for _, p := range params {
-		if p.Column == nil {
-			continue
-		}
-		if _, ok := md.DynamicParams[p.Column.Name]; !ok {
-			staticCount++
-		}
-	}
-
-	for _, p := range params {
-		if p.Column == nil {
-			continue
-		}
-		if _, ok := md.DynamicParams[p.Column.Name]; ok && p.Number <= staticCount {
-			return dynamicSQL{}, fmt.Errorf("dynamic param %q must appear after all static parameters", p.Column.Name)
-		}
-	}
-
-	firstDyn := staticCount + 1
-	var idx int
-	if dollar {
-		idx = placeholderIndex(sql, firstDyn)
-	} else {
-		idx = nthQuestionMark(sql, firstDyn)
-	}
-	if idx < 0 {
-		return dynamicSQL{}, fmt.Errorf("dynamic: couldn't locaTe placeholder $%d", firstDyn)
-	}
-
-	connector := "AND"
-	if staticCount == 0 {
-		connector = "WHERE"
-	}
-	cut := lastKeyword(sql[:idx], connector)
-	if cut < 0 {
-		return dynamicSQL{}, fmt.Errorf("dynamic: couldn't locate %q before $%d", connector, firstDyn)
-	}
-	_, pre, post := splitDynamicTail(sql, idx)
+	start, pre, post := splitDynamicTail(sql, 0)
+	head := sql[:start]
 	if len(md.DynamicSort) > 0 && keywordAt(post, 0, "ORDER") {
 		return dynamicSQL{}, errStaticOrderBy
 	}
-	return dynamicSQL{
-		Base:     strings.TrimRight(sql[:cut], " \t\n"),
-		TailPre:  pre,
-		TailPost: post,
-	}, nil
+	if placeholderCount(pre, dollar) > 0 {
+		return dynamicSQL{}, errTailParam
+	}
+
+	optional := map[int]bool{}
+	for _, p := range params {
+		if p.Column == nil {
+			continue
+		}
+		if _, ok := md.DynamicParams[p.Column.Name]; ok {
+			optional[p.Number] = true
+		}
+	}
+
+	rest, parts, err := splitTailParts(post, dollar, placeholderCount(head, dollar), optional)
+	if err != nil {
+		return dynamicSQL{}, err
+	}
+	out := dynamicSQL{TailPre: pre, TailPost: rest, TailParts: parts}
+
+	inTail := map[int]bool{}
+	for _, part := range parts {
+		if part.Number > 0 {
+			inTail[part.Number] = true
+		}
+	}
+
+	const space = " \t\n\r"
+	statics := []int{}
+	idx := -1
+	firstDyn := 0
+	firstName := ""
+	for _, p := range params {
+		if p.Column == nil {
+			continue
+		}
+		if inTail[p.Number] {
+			if dollar && paramPosition(p.Number, head, dollar) >= 0 {
+				return dynamicSQL{}, fmt.Errorf("dynamic: parameter %q is used in both WHERE and LIMIT/OFFSET", p.Column.Name)
+			}
+			continue
+		}
+		at := paramPosition(p.Number, head, dollar)
+		if at < 0 {
+			return dynamicSQL{}, fmt.Errorf("dynamic: couldn't locate the placeholder for %q", p.Column.Name)
+		}
+		if !optional[p.Number] {
+			statics = append(statics, p.Number)
+			continue
+		}
+		if idx < 0 || at < idx {
+			idx = at
+			firstDyn = p.Number
+			firstName = p.Column.Name
+		}
+	}
+	slices.Sort(statics)
+
+	if idx < 0 {
+		out.Base = renumberPlaceholders(strings.TrimRight(head, space), statics)
+		return out, nil
+	}
+
+	for _, n := range statics {
+		if paramPosition(n, head, dollar) > idx {
+			return dynamicSQL{}, fmt.Errorf("dynamic: param %q must appear after all static parameters", firstName)
+		}
+	}
+
+	connector := "AND"
+	if len(statics) == 0 {
+		connector = "WHERE"
+	}
+	cut := lastKeyword(head[:idx], connector)
+	if cut < 0 {
+		return dynamicSQL{}, fmt.Errorf("dynamic: couldn't locate %q before $%d", connector, firstDyn)
+	}
+	out.Base = renumberPlaceholders(strings.TrimRight(head[:cut], space), statics)
+	return out, nil
 }
 
 func placeholderIndex(sql string, n int) int {
@@ -162,32 +199,72 @@ func nthQuestionMark(sql string, n int) int {
 	return -1
 }
 
+func paramPosition(n int, head string, dollar bool) int {
+	if dollar {
+		return placeholderIndex(head, n)
+	}
+	return nthQuestionMark(head, n)
+}
+
+func placeholderCount(s string, dollar bool) int {
+	_, n := tailClauses(s, dollar, 0)
+	return n
+}
+
+func renumberPlaceholders(s string, numbers []int) string {
+	to := map[int]int{}
+	same := true
+	for k, n := range numbers {
+		to[n] = k + 1
+		same = same && n == k+1
+	}
+	if same {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		j := i + 1
+		for s[i] == '$' && j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j++
+		}
+		n, _ := strconv.Atoi(s[i+1 : j])
+		if m, ok := to[n]; ok && j > i+1 {
+			b.WriteString("$" + strconv.Itoa(m))
+		} else {
+			b.WriteString(s[i:j])
+		}
+		i = j - 1
+	}
+	return b.String()
+}
+
 var (
-	tailPreKeywords  = []string{"GROUP", "HAVING", "WINDOW"}
-	tailPostKeywords = []string{"ORDER", "LIMIT", "OFFSET", "FETCH", "FOR"}
+	tailPreKeywords  = []string{"GROUP BY", "HAVING", "WINDOW"}
+	tailPostKeywords = []string{"ORDER BY", "LIMIT", "OFFSET", "FETCH", "FOR"}
 )
 
 // splitDynamicTail returns what follows the WHERE clause
 func splitDynamicTail(sql string, from int) (start int, pre, post string) {
+	var quote byte
 	start, cut := -1, len(sql)
-	depth, inStr := 0, false
+	depth := 0
 
 	for i := from; i < len(sql); i++ {
 		c := sql[i]
-		if inStr {
-			if c == '\'' {
-				if i+1 < len(sql) && sql[i+1] == '\'' {
+		if quote != 0 {
+			if c == quote {
+				if i+1 < len(sql) && sql[i+1] == quote {
 					i++
 					continue
 				}
-				inStr = false
+				quote = 0
 			}
 			continue
 		}
 
 		switch c {
-		case '\'':
-			inStr = true
+		case '\'', '"', '`':
+			quote = c
 			continue
 		case '(':
 			depth++
@@ -220,6 +297,129 @@ func splitDynamicTail(sql string, from int) (start int, pre, post string) {
 	return start, strings.TrimSpace(sql[start:cut]), strings.TrimSpace(sql[cut:])
 }
 
+// tailClause is one clause of the post tail with the placeholder it holds
+type tailClause struct {
+	start            int
+	end              int
+	placeholderStart int // the first placeholder when params > 0
+	placeholderEnd   int
+	params           int
+	number           int // number of placeholders the clause holds
+}
+
+func (cl *tailClause) addParam(start, end, number int) {
+	if cl.params == 0 {
+		cl.placeholderStart = start
+		cl.placeholderEnd = end
+		cl.number = number
+	}
+	cl.params++
+}
+
+func tailClauses(post string, dollar bool, before int) ([]tailClause, int) {
+	depth := 0
+	count := 0
+	clauses := []tailClause{}
+
+	var quote byte
+	for i := 0; i < len(post); i++ {
+		c := post[i]
+		if quote != 0 {
+			if c == quote {
+				if i+1 < len(post) && post[i+1] == quote {
+					i++
+					continue
+				}
+				quote = 0
+			}
+			continue
+		}
+
+		switch {
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case dollar && c == '$':
+			j := i + 1
+			for j < len(post) && post[j] >= '0' && post[j] <= '9' {
+				j++
+			}
+			if j > i+1 {
+				n, _ := strconv.Atoi(post[i+1 : j])
+				count++
+				if len(clauses) > 0 {
+					clauses[len(clauses)-1].addParam(i, j, n)
+				}
+				i = j - 1
+			}
+		case !dollar && c == '?':
+			count++
+			if len(clauses) > 0 {
+				clauses[len(clauses)-1].addParam(i, i+1, before+count)
+			}
+		case depth == 0 && keywordAmong(post, i, tailPostKeywords):
+			if len(clauses) > 0 {
+				clauses[len(clauses)-1].end = i
+			}
+			clauses = append(clauses, tailClause{start: i, end: len(post)})
+		}
+	}
+	return clauses, count
+}
+
+// splitTailParts cuts the post tail at its first clause that holds a placeholder.
+func splitTailParts(post string, dollar bool, before int, optional map[int]bool) (string, []DynamicTailPart, error) {
+	clauses, count := tailClauses(post, dollar, before)
+	if count == 0 {
+		return post, nil, nil
+	}
+
+	if len(clauses) == 0 || clauses[0].start != 0 {
+		return "", nil, errSplitTail
+	}
+	const space = " \t\n\r"
+	rest := ""
+	parts := []DynamicTailPart{}
+	for _, cl := range clauses {
+		text := post[cl.start:cl.end]
+		switch {
+		case cl.params == 0 && len(parts) == 0:
+			rest = strings.TrimRight(post[:cl.end], space)
+		case cl.params == 0:
+			parts = append(parts, DynamicTailPart{Prefix: strings.TrimRight(text, space)})
+		case !keywordAt(text, 0, "LIMIT") && !keywordAt(text, 0, "OFFSET"):
+			return "", nil, errTailParam
+		case cl.params > 1:
+			return "", nil, errSingleParam
+		default:
+			parts = append(parts, DynamicTailPart{
+				Prefix:   post[cl.start:cl.placeholderStart],
+				Suffix:   strings.TrimRight(post[cl.placeholderEnd:cl.end], space),
+				Number:   cl.number,
+				Optional: optional[cl.number],
+			})
+		}
+	}
+	if !dollar {
+		for k, part := range parts {
+			if !part.Optional || !keywordAt(part.Prefix, 0, "LIMIT") {
+				continue
+			}
+			for _, later := range parts[k+1:] {
+				if keywordAt(later.Prefix, 0, "OFFSET") {
+					return "", nil, errOptionalLimitOffset
+				}
+			}
+		}
+	}
+	return rest, parts, nil
+}
+
 func isWordByte(b byte) bool {
 	return b == '_' ||
 		b >= '0' && b <= '9' ||
@@ -229,12 +429,30 @@ func isWordByte(b byte) bool {
 
 // keywordAt reports whether a keyword is a whole word at i
 func keywordAt(sql string, i int, keyword string) bool {
-	end := i + len(keyword)
-	if end > len(sql) || !strings.EqualFold(sql[i:end], keyword) {
+	if i > 0 && isWordByte(sql[i-1]) {
 		return false
 	}
-	return (i == 0 || !isWordByte(sql[i-1])) &&
-		(end == len(sql) || !isWordByte(sql[end]))
+	for n, word := range strings.Fields(keyword) {
+		if n > 0 {
+			j := i
+			for j < len(sql) && isSpace(sql[j]) {
+				j++
+			}
+			if j == i {
+				return false
+			}
+			i = j
+		}
+		end := i + len(word)
+		if end > len(sql) || !strings.EqualFold(sql[i:end], word) {
+			return false
+		}
+		if end < len(sql) && isWordByte(sql[end]) {
+			return false
+		}
+		i = end
+	}
+	return true
 }
 
 func keywordAmong(sql string, i int, keywords []string) bool {

@@ -203,21 +203,23 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 		return nil, err
 	}
 
-	if wantTail && codegenSQL.Base != "" && codegenSQL.TailPre == "" && codegenSQL.TailPost == "" {
+	if wantTail && codegenSQL.Base != "" && codegenSQL.TailPre == "" && codegenSQL.TailPost == "" &&
+		len(codegenSQL.TailParts) == 0 {
 		return nil, fmt.Errorf("dynamic query %q: could not keep the clauses after WHERE", name)
 	}
 
 	return &Query{
-		RawStmt:         raw,
-		Metadata:        md,
-		Params:          anlys.Parameters,
-		Columns:         anlys.Columns,
-		SQL:             trimmed,
-		CodegenSQL:      codegenSQL.Base,
-		DynamicTailPre:  codegenSQL.TailPre,
-		DynamicTailPost: codegenSQL.TailPost,
-		DynamicWhere:    dynamicWhere,
-		InsertIntoTable: anlys.Table,
+		RawStmt:          raw,
+		Metadata:         md,
+		Params:           anlys.Parameters,
+		Columns:          anlys.Columns,
+		SQL:              trimmed,
+		CodegenSQL:       codegenSQL.Base,
+		DynamicTailPre:   codegenSQL.TailPre,
+		DynamicTailPost:  codegenSQL.TailPost,
+		DynamicTailParts: codegenSQL.TailParts,
+		DynamicWhere:     dynamicWhere,
+		InsertIntoTable:  anlys.Table,
 	}, nil
 }
 
