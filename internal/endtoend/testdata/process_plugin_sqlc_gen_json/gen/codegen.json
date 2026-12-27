@@ -70247,7 +70247,7 @@
       "dynamic_having_parts": []
     }
   ],
-  "sqlc_version": "v0.2.2",
+  "sqlc_version": "v0.3.0",
   "plugin_options": "eyJmaWxlbmFtZSI6ImNvZGVnZW4uanNvbiIsImluZGVudCI6IiAgIn0=",
   "global_options": ""
 }
