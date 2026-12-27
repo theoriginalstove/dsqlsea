@@ -16,6 +16,7 @@ type DynamicQuery struct {
 	TailPre      string // static GROUP BY / HAVING / WINDOW, before a run-time ORDER BY
 	TailPost     string // static ORDER BY / LIMIT / OFFSET / FETCH / FOR, after it
 	TailParts    []DynamicTailPart
+	HavingParts  []DynamicTailPart
 }
 
 type DynamicPredicate struct {
@@ -67,4 +68,24 @@ func flattenDynamic(n *plugin.DynamicNode, predicates map[string]DynamicPredicat
 		connector, not = "AND", true
 	}
 	return append(steps, DynamicStep{Kind: "close", SliceVar: sliceVar, Target: target, Connector: connector, Not: not})
+}
+
+func dynamicTailParts(parts []*plugin.DynamicTailPart, arg, optVar map[int32]string) ([]DynamicTailPart, error) {
+        out := []DynamicTailPart{}
+        for _, part := range parts {
+                n := part.GetParamNumber()
+                tp := DynamicTailPart{
+                        Prefix:   part.GetPrefix(),
+                        Suffix:   part.GetSuffix(),
+                        HasParam: n > 0,
+                        Optional: part.GetOptional(),
+                        Arg:      arg[n],
+                        VarName:  optVar[n],
+                }
+                if tp.HasParam && tp.Arg == "" && tp.VarName == "" {
+                        return nil, fmt.Errorf("no argument for parameter %d", n)
+                }
+                out = append(out, tp)
+        }
+        return out, nil
 }

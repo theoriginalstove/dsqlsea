@@ -1,0 +1,2 @@
+# package querytest
+query.sql:1:1: dynamic: could not split the HAVING clause into its 'AND' terms (BETWEEN, or OR mixed with AND, is not supported next to a HAVING parameter)

@@ -237,6 +237,11 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				tailParam[n] = true
 			}
 		}
+		for _, part := range query.GetDynamicHavingParts() {
+			if n := part.GetParamNumber(); n > 0 {
+				tailParam[n] = true
+			}
+		}
 
 		var staticParams, dynamicParams []*plugin.Parameter
 		for _, p := range query.Params {
@@ -363,20 +368,14 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				}
 			}
 
-			for _, part := range query.GetDynamicTailParts() {
-				n := part.GetParamNumber()
-				tp := DynamicTailPart{
-					Prefix:   part.GetPrefix(),
-					Suffix:   part.GetSuffix(),
-					HasParam: n > 0,
-					Optional: part.GetOptional(),
-					Arg:      tailArg[n],
-					VarName:  tailVar[n],
-				}
-				if tp.HasParam && tp.Arg == "" && tp.VarName == "" {
-					return nil, fmt.Errorf("dynamic query %q: no argument for parameter %d", query.Name, n)
-				}
-				dq.TailParts = append(dq.TailParts, tp)
+			var err error
+			dq.HavingParts, err = dynamicTailParts(query.GetDynamicHavingParts(), tailArg, tailVar)
+			if err != nil {
+				return nil, fmt.Errorf("dynamic query %q: %w", query.Name, err)
+			}
+			dq.TailParts, err = dynamicTailParts(query.GetDynamicTailParts(), tailArg, tailVar)
+			if err != nil {
+				return nil, fmt.Errorf("dynamic query %q: %w", query.Name, err)
 			}
 
 			for _, col := range query.GetDynamicOrderBy() {

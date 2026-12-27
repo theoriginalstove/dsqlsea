@@ -169,12 +169,16 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	}
 	var dynamicWhere *DynamicNode
 	var wantTail bool
+	havingTerms := 0
 	if md.Dynamic {
 		sel, ok := raw.Stmt.(*ast.SelectStmt)
 		if !ok {
 			return nil, fmt.Errorf("dynamic query %q must be a SELECT", name)
 		}
 		wantTail = hasStaticTail(sel)
+		if sel.HavingClause != nil {
+			havingTerms = len(flattenBool(sel.HavingClause, ast.BoolExprTypeAnd))
+		}
 		dynamicWhere, err = buildDynamicTree(sel.WhereClause, anlys.Parameters, md)
 		if err != nil {
 			return nil, err
@@ -198,28 +202,29 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	md.Comments = comments
 
 	dollar := c.conf.Engine == config.EnginePostgreSQL
-	codegenSQL, err := buildDynamicCodegenSQL(trimmed, anlys.Parameters, md, dollar)
+	codegenSQL, err := buildDynamicCodegenSQL(trimmed, anlys.Parameters, md, dollar, havingTerms)
 	if err != nil {
 		return nil, err
 	}
 
 	if wantTail && codegenSQL.Base != "" && codegenSQL.TailPre == "" && codegenSQL.TailPost == "" &&
-		len(codegenSQL.TailParts) == 0 {
+		len(codegenSQL.TailParts) == 0 && len(codegenSQL.HavingParts) == 0 {
 		return nil, fmt.Errorf("dynamic query %q: could not keep the clauses after WHERE", name)
 	}
 
 	return &Query{
-		RawStmt:          raw,
-		Metadata:         md,
-		Params:           anlys.Parameters,
-		Columns:          anlys.Columns,
-		SQL:              trimmed,
-		CodegenSQL:       codegenSQL.Base,
-		DynamicTailPre:   codegenSQL.TailPre,
-		DynamicTailPost:  codegenSQL.TailPost,
-		DynamicTailParts: codegenSQL.TailParts,
-		DynamicWhere:     dynamicWhere,
-		InsertIntoTable:  anlys.Table,
+		RawStmt:            raw,
+		Metadata:           md,
+		Params:             anlys.Parameters,
+		Columns:            anlys.Columns,
+		SQL:                trimmed,
+		CodegenSQL:         codegenSQL.Base,
+		DynamicTailPre:     codegenSQL.TailPre,
+		DynamicTailPost:    codegenSQL.TailPost,
+		DynamicTailParts:   codegenSQL.TailParts,
+		DynamicHavingParts: codegenSQL.HavingParts,
+		DynamicWhere:       dynamicWhere,
+		InsertIntoTable:    anlys.Table,
 	}, nil
 }
 

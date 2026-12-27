@@ -55,10 +55,12 @@ type Query struct {
 	DynamicTailPost string // ORDER BY, LIMIT, OFFSET, FETCH, FOR
 	// DynamicTailParts are the clauses from the first parameterised LIMIT or OFFSET
 	DynamicTailParts []DynamicTailPart
-	SQL              string
-	Metadata         metadata.Metadata
-	Columns          []*Column
-	Params           []Parameter
+	// DynamicHavingParts are the AND terms of a HAVING clause that holds a parameter
+	DynamicHavingParts []DynamicTailPart
+	SQL                string
+	Metadata           metadata.Metadata
+	Columns            []*Column
+	Params             []Parameter
 
 	// Needed for CopyFrom
 	InsertIntoTable *ast.TableName
