@@ -13,7 +13,7 @@ require (
 	github.com/jackc/pgtype v1.14.0
 	github.com/jackc/pgx/v4 v4.18.3
 	github.com/jackc/pgx/v5 v5.14.1
-	github.com/lib/pq v1.10.2
+	github.com/lib/pq v1.12.3
 	github.com/pgvector/pgvector-go v0.4.1
 	github.com/sqlc-dev/pqtype v0.2.0
 	github.com/sqlc-dev/sqlc-testdata v1.0.0
