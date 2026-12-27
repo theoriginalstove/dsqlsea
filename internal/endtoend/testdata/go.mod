@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/go-sql-driver/mysql v1.11.0
-	github.com/gofrs/uuid v4.0.0+incompatible
+	github.com/gofrs/uuid v4.4.0+incompatible
 	github.com/google/uuid v1.6.0
 	github.com/hexon/mysqltsv v0.2.2
 	github.com/jackc/pgconn v1.14.3
