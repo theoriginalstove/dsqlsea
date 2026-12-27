@@ -1,0 +1,2 @@
+# package querytest
+query.sql:1:1: dynamic: after WHERE, parameters are only supported in HAVING, LIMIT and OFFSET

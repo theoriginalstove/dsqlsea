@@ -2,6 +2,7 @@ package golang
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -418,7 +419,7 @@ func (i *importer) queryImports(filename string) fileImports {
 		if q.Dynamic != nil {
 			hasDynamic = true
 			usesPlaceholder := len(q.Dynamic.Opts) > 0
-			for _, part := range q.Dynamic.TailParts {
+			for _, part := range slices.Concat(q.Dynamic.TailParts, q.Dynamic.HavingParts) {
 				usesPlaceholder = usesPlaceholder || part.HasParam
 			}
 			if usesPlaceholder && !q.Dynamic.QuestionMark {

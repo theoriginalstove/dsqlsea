@@ -113,6 +113,35 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	{{- if $q.Dynamic.TailPre}}
 	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
 	{{- end}}
+	{{- if $q.Dynamic.HavingParts}}
+	having := make([]string, 0, {{len $q.Dynamic.HavingParts}})
+	{{- range $q.Dynamic.HavingParts}}
+	{{- if not .HasParam}}
+	having = append(having, {{printf "%q" .Prefix}})
+	{{- else if .Optional}}
+	if opts.{{.VarName}} != nil {
+		{{- if $q.Dynamic.QuestionMark}}
+		having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
+		{{- else}}
+		n++
+		having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
+		{{- end}}
+		queryParams = append(queryParams, *opts.{{.VarName}})
+	}
+	{{- else}}
+	{{- if $q.Dynamic.QuestionMark}}
+	having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
+	{{- else}}
+	n++
+	having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
+	{{- end}}
+	queryParams = append(queryParams, {{.Arg}})
+	{{- end}}
+	{{- end}}
+	if len(having) > 0 {
+		query += " HAVING " + strings.Join(having, " AND ")
+	}
+	{{- end}}
 	if len(opts.orderBy) > 0 {
 		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
@@ -219,6 +248,35 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	}
 	{{- if $q.Dynamic.TailPre}}
 	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
+	{{- end}}
+	{{- if $q.Dynamic.HavingParts}}
+	having := make([]string, 0, {{len $q.Dynamic.HavingParts}})
+	{{- range $q.Dynamic.HavingParts}}
+	{{- if not .HasParam}}
+	having = append(having, {{printf "%q" .Prefix}})
+	{{- else if .Optional}}
+	if opts.{{.VarName}} != nil {
+		{{- if $q.Dynamic.QuestionMark}}
+		having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
+		{{- else}}
+		n++
+		having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
+		{{- end}}
+		queryParams = append(queryParams, *opts.{{.VarName}})
+	}
+	{{- else}}
+	{{- if $q.Dynamic.QuestionMark}}
+	having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
+	{{- else}}
+	n++
+	having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
+	{{- end}}
+	queryParams = append(queryParams, {{.Arg}})
+	{{- end}}
+	{{- end}}
+	if len(having) > 0 {
+		query += " HAVING " + strings.Join(having, " AND ")
+	}
 	{{- end}}
 	if len(opts.orderBy) > 0 {
 		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")

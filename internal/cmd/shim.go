@@ -170,6 +170,7 @@ func pluginQueries(r *compiler.Result) []*plugin.Query {
 			DynamicTailPre:   q.DynamicTailPre,
 			DynamicTailPost:  q.DynamicTailPost,
 			DynamicTailParts: pluginDynamicTailParts(q.DynamicTailParts),
+			DynamicHavingParts: pluginDynamicTailParts(q.DynamicHavingParts),
 		})
 	}
 	return out

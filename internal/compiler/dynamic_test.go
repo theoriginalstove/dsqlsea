@@ -106,6 +106,8 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 		wantPre      string
 		wantPost     string
 		wantParts    []DynamicTailPart
+		wantHaving   []DynamicTailPart
+		havingTerms  int // top-level AND terms the parser found in HAVING
 		wantErr      bool
 	}{
 		{
@@ -665,13 +667,18 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			wantErr:      true,
 		},
 		{
-			name: "tail parts: a parameter in HAVING is rejected",
+			// The required HAVING parameter has a higher number than the
+			// dynamic one; only statics in WHERE must come first.
+			name: "having: a required parameter becomes a having part",
 			sql: "SELECT kind, count(*) FROM ev\n" +
 				"WHERE org_id = $1 AND kind = $2\n" +
 				"GROUP BY kind HAVING count(*) > $3",
-			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "min")},
-			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
-			wantErr: true,
+			params:      []Parameter{param(1, "org"), param(2, "kind"), param(3, "min")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) FROM ev\nWHERE org_id = $1",
+			wantPre:     "GROUP BY kind",
+			wantHaving:  []DynamicTailPart{{Prefix: "count(*) > ", Number: 3}},
 		},
 		{
 			name: "tail parts: a parameter in ORDER BY is rejected",
@@ -725,11 +732,142 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
 			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 1}},
 		},
+		{
+			name: "having: @dynamic parameter next to a dynamic WHERE",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > $3",
+			params:      []Parameter{param(1, "org"), param(2, "kind"), param(3, "minn")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "minn": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:     "GROUP BY kind",
+			wantHaving:  []DynamicTailPart{{Prefix: "count(*) > ", Number: 3, Optional: true}},
+		},
+		{
+			name: "having: the only dynamic parameter is in HAVING",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > $2",
+			params:      []Parameter{param(1, "org"), param(2, "minn")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"minn": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:     "GROUP BY kind",
+			wantHaving:  []DynamicTailPart{{Prefix: "count(*) > ", Number: 2, Optional: true}},
+		},
+		{
+			name:        "having: no WHERE at all",
+			sql:         "SELECT kind, count(*) AS n FROM ev GROUP BY kind HAVING count(*) > $1",
+			params:      []Parameter{param(1, "minn")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"minn": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) AS n FROM ev",
+			wantPre:     "GROUP BY kind",
+			wantHaving:  []DynamicTailPart{{Prefix: "count(*) > ", Number: 1, Optional: true}},
+		},
+		{
+			name: "having: entirely dynamic WHERE and a dynamic HAVING",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE kind = $1\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > $2",
+			params:      []Parameter{param(1, "kind"), param(2, "minn")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "minn": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) AS n FROM ev",
+			wantPre:     "GROUP BY kind",
+			wantHaving:  []DynamicTailPart{{Prefix: "count(*) > ", Number: 2, Optional: true}},
+		},
+		{
+			name: "having: followed by a static ORDER BY and LIMIT / OFFSET parameters",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > $2\n" +
+				"ORDER BY n DESC\n" +
+				"LIMIT $3 OFFSET $4",
+			params:      []Parameter{param(1, "org"), param(2, "minn"), param(3, "n"), param(4, "off")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"minn": "", "off": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:     "GROUP BY kind",
+			wantPost:    "ORDER BY n DESC",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 3},
+				{Prefix: "OFFSET ", Number: 4, Optional: true},
+			},
+			wantHaving: []DynamicTailPart{{Prefix: "count(*) > ", Number: 2, Optional: true}},
+		},
+		{
+			// With ? the LIMIT parameter is the fourth placeholder: the one in
+			// HAVING has to be counted before it.
+			name: "having: question marks, with a LIMIT parameter after it",
+			sql: "SELECT kind, count(*) AS n FROM ev " +
+				"WHERE org_id = ? AND kind = ? " +
+				"GROUP BY kind HAVING count(*) > ? LIMIT ?",
+			params:       []Parameter{param(1, "org"), param(2, "kind"), param(3, "minn"), param(4, "n")},
+			md:           metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "minn": ""}},
+			questionMark: true,
+			havingTerms:  1,
+			want:         "SELECT kind, count(*) AS n FROM ev WHERE org_id = ?",
+			wantPre:      "GROUP BY kind",
+			wantParts:    []DynamicTailPart{{Prefix: "LIMIT ", Number: 4}},
+			wantHaving:   []DynamicTailPart{{Prefix: "count(*) > ", Number: 3, Optional: true}},
+		},
+		{
+			// No parameter in HAVING: the clause stays in the static tail and
+			// the term count is not looked at.
+			name: "having: without a parameter it stays in the pre tail",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) BETWEEN 1 AND 5",
+			params:      []Parameter{param(1, "org"), param(2, "kind")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			havingTerms: 1,
+			want:        "SELECT kind, count(*) AS n FROM ev\nWHERE org_id = $1",
+			wantPre:     "GROUP BY kind\nHAVING count(*) BETWEEN 1 AND 5",
+		},
+		{
+			name: "having: a parameter in GROUP BY is rejected",
+			sql: "SELECT count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY date_trunc($3, at)",
+			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "unit")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			wantErr: true,
+		},
+		{
+			name: "having: one parameter in both WHERE and HAVING is rejected",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) > $1",
+			params:      []Parameter{param(1, "org"), param(2, "kind")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			havingTerms: 1,
+			wantErr:     true,
+		},
+		{
+			// The parser sees one term, the text has two ANDs' worth.
+			name: "having: BETWEEN with parameters is rejected",
+			sql: "SELECT kind, count(*) AS n FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"GROUP BY kind\n" +
+				"HAVING count(*) BETWEEN $2 AND $3",
+			params:      []Parameter{param(1, "org"), param(2, "lo"), param(3, "hi")},
+			md:          metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"lo": "", "hi": ""}},
+			havingTerms: 1,
+			wantErr:     true,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := buildDynamicCodegenSQL(tt.sql, tt.params, tt.md, !tt.questionMark)
+			got, err := buildDynamicCodegenSQL(tt.sql, tt.params, tt.md, !tt.questionMark, tt.havingTerms)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("expected error, got none (result %+v)", got)
@@ -744,6 +882,9 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			}
 			if diff := cmp.Diff(tt.wantParts, got.TailParts); diff != "" {
 				t.Errorf("tail parts mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tt.wantHaving, got.HavingParts); diff != "" {
+				t.Errorf("having parts mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -1175,6 +1316,214 @@ func TestSplitTailParts(t *testing.T) {
 			}
 			if diff := cmp.Diff(tt.wantParts, parts); diff != "" {
 				t.Errorf("tail parts mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestSplitHaving(t *testing.T) {
+	tests := []struct {
+		name         string
+		pre          string
+		questionMark bool
+		before       int
+		optional     map[int]bool
+		terms        int // top-level AND terms the parser found in HAVING
+		wantPre      string
+		wantParts    []DynamicTailPart
+		wantErr      bool
+	}{
+		{
+			name: "empty pre tail",
+		},
+		{
+			name:    "no HAVING leaves the pre tail alone",
+			pre:     "GROUP BY kind",
+			wantPre: "GROUP BY kind",
+		},
+		{
+			// Nothing to bind, so the clause is not split and the term count
+			// is not checked.
+			name:    "HAVING without a placeholder is left alone",
+			pre:     "GROUP BY kind\nHAVING count(*) BETWEEN 1 AND 5",
+			terms:   1,
+			wantPre: "GROUP BY kind\nHAVING count(*) BETWEEN 1 AND 5",
+		},
+		{
+			name:      "one required term",
+			pre:       "GROUP BY kind\nHAVING count(*) > $2",
+			terms:     1,
+			wantPre:   "GROUP BY kind",
+			wantParts: []DynamicTailPart{{Prefix: "count(*) > ", Number: 2}},
+		},
+		{
+			name:      "one optional term",
+			pre:       "GROUP BY kind\nHAVING count(*) > $2",
+			optional:  map[int]bool{2: true},
+			terms:     1,
+			wantPre:   "GROUP BY kind",
+			wantParts: []DynamicTailPart{{Prefix: "count(*) > ", Number: 2, Optional: true}},
+		},
+		{
+			name:     "terms stay in text order",
+			pre:      "group by kind\nhaving count(*) > $3\n  and max(at) < $2",
+			optional: map[int]bool{2: true},
+			terms:    2,
+			wantPre:  "group by kind",
+			wantParts: []DynamicTailPart{
+				{Prefix: "count(*) > ", Number: 3},
+				{Prefix: "max(at) < ", Number: 2, Optional: true},
+			},
+		},
+		{
+			name:     "a term without a placeholder keeps its text in the prefix",
+			pre:      "GROUP BY kind HAVING max(at) < now() AND count(*) > $2",
+			optional: map[int]bool{2: true},
+			terms:    2,
+			wantPre:  "GROUP BY kind",
+			wantParts: []DynamicTailPart{
+				{Prefix: "max(at) < now()"},
+				{Prefix: "count(*) > ", Number: 2, Optional: true},
+			},
+		},
+		{
+			name:      "HAVING with no GROUP BY",
+			pre:       "HAVING count(*) > $1",
+			terms:     1,
+			wantParts: []DynamicTailPart{{Prefix: "count(*) > ", Number: 1}},
+		},
+		{
+			name:      "text after the placeholder is the suffix",
+			pre:       "GROUP BY kind HAVING count(*) > $2::bigint",
+			terms:     1,
+			wantPre:   "GROUP BY kind",
+			wantParts: []DynamicTailPart{{Prefix: "count(*) > ", Suffix: "::bigint", Number: 2}},
+		},
+		{
+			name:      "placeholder on the left",
+			pre:       "GROUP BY kind HAVING $2 < count(*)",
+			terms:     1,
+			wantPre:   "GROUP BY kind",
+			wantParts: []DynamicTailPart{{Suffix: " < count(*)", Number: 2}},
+		},
+		{
+			name:     "question marks are numbered from before",
+			pre:      "GROUP BY kind HAVING count(*) > ? AND max(at) < ?",
+			optional: map[int]bool{4: true},
+			terms:    2,
+			wantPre:  "GROUP BY kind",
+			wantParts: []DynamicTailPart{
+				{Prefix: "count(*) > ", Number: 3},
+				{Prefix: "max(at) < ", Number: 4, Optional: true},
+			},
+			questionMark: true,
+			before:       2,
+		},
+		{
+			name:    "AND inside parentheses is not a split point",
+			pre:     "GROUP BY kind HAVING count(*) FILTER (WHERE id > 0 AND org_id > 0) > $2",
+			terms:   1,
+			wantPre: "GROUP BY kind",
+			wantParts: []DynamicTailPart{
+				{Prefix: "count(*) FILTER (WHERE id > 0 AND org_id > 0) > ", Number: 2},
+			},
+		},
+		{
+			name:    "AND inside a string literal is not a split point",
+			pre:     "GROUP BY kind HAVING max(outcome) <> 'this and that' AND count(*) > $2",
+			terms:   2,
+			wantPre: "GROUP BY kind",
+			wantParts: []DynamicTailPart{
+				{Prefix: "max(outcome) <> 'this and that'"},
+				{Prefix: "count(*) > ", Number: 2},
+			},
+		},
+		{
+			name:    "a column whose name contains and is not a split point",
+			pre:     "GROUP BY brand HAVING max(brand) <> 'x' AND count(*) > $2",
+			terms:   2,
+			wantPre: "GROUP BY brand",
+			wantParts: []DynamicTailPart{
+				{Prefix: "max(brand) <> 'x'"},
+				{Prefix: "count(*) > ", Number: 2},
+			},
+		},
+		{
+			// A top-level OR with no AND is one term: kept or dropped whole.
+			name:     "an OR expression is a single term",
+			pre:      "GROUP BY kind HAVING count(*) > $2 OR max(at) < now()",
+			optional: map[int]bool{2: true},
+			terms:    1,
+			wantPre:  "GROUP BY kind",
+			wantParts: []DynamicTailPart{
+				{Prefix: "count(*) > ", Suffix: " OR max(at) < now()", Number: 2, Optional: true},
+			},
+		},
+		{
+			name:    "two placeholders in one term are rejected",
+			pre:     "GROUP BY kind HAVING count(*) > $2 + $3",
+			terms:   1,
+			wantErr: true,
+		},
+		{
+			// The text splits in two at the AND; the parser has one term.
+			name:    "BETWEEN with placeholders is rejected",
+			pre:     "GROUP BY kind HAVING count(*) BETWEEN $2 AND $3",
+			terms:   1,
+			wantErr: true,
+		},
+		{
+			// A static BETWEEN next to a parameterised term: the text has
+			// three pieces, the parser two. A known limit of the text split.
+			name:    "a static BETWEEN next to a placeholder is rejected",
+			pre:     "GROUP BY kind HAVING count(*) BETWEEN 1 AND 5 AND max(at) < $2",
+			terms:   2,
+			wantErr: true,
+		},
+		{
+			// AND binds tighter than OR, so the parser has one OR term and
+			// splitting the text at the AND would change the meaning.
+			name:    "OR mixed with AND is rejected",
+			pre:     "GROUP BY kind HAVING count(*) > $2 OR max(at) < now() AND min(at) > $3",
+			terms:   1,
+			wantErr: true,
+		},
+		{
+			name:    "WINDOW after a parameterised HAVING is rejected",
+			pre:     "GROUP BY kind HAVING count(*) > $2 WINDOW w AS (PARTITION BY kind)",
+			terms:   1,
+			wantErr: true,
+		},
+		{
+			name:    "a placeholder in GROUP BY is rejected",
+			pre:     "GROUP BY date_trunc($2, at) HAVING count(*) > 10",
+			terms:   1,
+			wantErr: true,
+		},
+		{
+			name:    "a placeholder in WINDOW is rejected",
+			pre:     "WINDOW w AS (ORDER BY at ROWS $2 PRECEDING)",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pre, parts, err := splitHaving(tt.pre, !tt.questionMark, tt.before, tt.optional, tt.terms)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got none (pre %q parts %+v)", pre, parts)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if pre != tt.wantPre {
+				t.Errorf("pre mismatch\n got: %q\nwant: %q", pre, tt.wantPre)
+			}
+			if diff := cmp.Diff(tt.wantParts, parts); diff != "" {
+				t.Errorf("having parts mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

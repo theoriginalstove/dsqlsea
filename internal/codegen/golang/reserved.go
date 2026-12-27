@@ -8,6 +8,7 @@ var dynamicLocals = map[string]bool{
 	"n":           true,
 	"opts":        true,
 	"ph":          true,
+	"having":      true,
 }
 
 func escape(s string) string {

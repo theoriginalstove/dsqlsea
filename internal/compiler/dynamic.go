@@ -14,18 +14,24 @@ import (
 
 var (
 	errStaticOrderBy       = errors.New("dynamic: a static ORDER BY cannot be combined with @dynamic-sort")
-	errTailParam           = errors.New("dynamic: after WHERE, parameters are only supported in LIMIT and OFFSET")
+	errTailParam           = errors.New("dynamic: after WHERE, parameters are only supported in HAVING, LIMIT and OFFSET")
 	errSplitTail           = errors.New("dynamic: could not split the clauses after WHERE")
 	errSingleParam         = errors.New("dynamic: LIMIT and OFFSET take one parameter each")
 	errOptionalLimitOffset = errors.New("dynamic: LIMIT cannot be @dynamic when the query has an OFFSET: this engine does not allow OFFSET without LIMIT")
+	errHavingSplit         = errors.New("dynamic: could not split the HAVING clause into its 'AND' terms (BETWEEN, or OR mixed with AND, is not supported next to a HAVING parameter)")
+	errHavingSingleParam   = errors.New("dynamic: a HAVING condition takes one parameter")
+	errHavingWindow        = errors.New("dynamic: WINDOW is not supported together with a HAVING parameter")
 )
+
+const space = " \t\n\r"
 
 // dynamicSQL is a dynamic query's SQL split around its runtime parts
 type dynamicSQL struct {
-	Base      string
-	TailPre   string
-	TailPost  string
-	TailParts []DynamicTailPart
+	Base        string
+	TailPre     string
+	TailPost    string
+	TailParts   []DynamicTailPart
+	HavingParts []DynamicTailPart
 }
 
 func dynamicOperator(n *ast.A_Expr) (string, bool) {
@@ -65,7 +71,7 @@ func normalizeDynamicOperator(op string) (string, bool) {
 	}
 }
 
-func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata, dollar bool) (dynamicSQL, error) {
+func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata, dollar bool, havingTerms int) (dynamicSQL, error) {
 	if !md.Dynamic {
 		return dynamicSQL{}, nil
 	}
@@ -79,9 +85,6 @@ func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata
 	if len(md.DynamicSort) > 0 && keywordAt(post, 0, "ORDER") {
 		return dynamicSQL{}, errStaticOrderBy
 	}
-	if placeholderCount(pre, dollar) > 0 {
-		return dynamicSQL{}, errTailParam
-	}
 
 	optional := map[int]bool{}
 	for _, p := range params {
@@ -93,20 +96,26 @@ func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata
 		}
 	}
 
-	rest, parts, err := splitTailParts(post, dollar, placeholderCount(head, dollar), optional)
+	headCount := placeholderCount(head, dollar)
+	preCount := placeholderCount(pre, dollar)
+	pre, having, err := splitHaving(pre, dollar, headCount, optional, havingTerms)
 	if err != nil {
 		return dynamicSQL{}, err
 	}
-	out := dynamicSQL{TailPre: pre, TailPost: rest, TailParts: parts}
+	rest, parts, err := splitTailParts(post, dollar, headCount+preCount, optional)
+	if err != nil {
+		return dynamicSQL{}, err
+	}
+
+	out := dynamicSQL{TailPre: pre, TailPost: rest, TailParts: parts, HavingParts: having}
 
 	inTail := map[int]bool{}
-	for _, part := range parts {
+	for _, part := range slices.Concat(having, parts) {
 		if part.Number > 0 {
 			inTail[part.Number] = true
 		}
 	}
 
-	const space = " \t\n\r"
 	statics := []int{}
 	idx := -1
 	firstDyn := 0
@@ -117,7 +126,7 @@ func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata
 		}
 		if inTail[p.Number] {
 			if dollar && paramPosition(p.Number, head, dollar) >= 0 {
-				return dynamicSQL{}, fmt.Errorf("dynamic: parameter %q is used in both WHERE and LIMIT/OFFSET", p.Column.Name)
+				return dynamicSQL{}, fmt.Errorf("dynamic: parameter %q is used in both WHERE and a later clause", p.Column.Name)
 			}
 			continue
 		}
@@ -207,7 +216,7 @@ func paramPosition(n int, head string, dollar bool) int {
 }
 
 func placeholderCount(s string, dollar bool) int {
-	_, n := tailClauses(s, dollar, 0)
+	_, n := tailClauses(s, dollar, 0, nil)
 	return n
 }
 
@@ -316,7 +325,7 @@ func (cl *tailClause) addParam(start, end, number int) {
 	cl.params++
 }
 
-func tailClauses(post string, dollar bool, before int) ([]tailClause, int) {
+func tailClauses(post string, dollar bool, before int, keywords []string) ([]tailClause, int) {
 	depth := 0
 	count := 0
 	clauses := []tailClause{}
@@ -362,7 +371,7 @@ func tailClauses(post string, dollar bool, before int) ([]tailClause, int) {
 			if len(clauses) > 0 {
 				clauses[len(clauses)-1].addParam(i, i+1, before+count)
 			}
-		case depth == 0 && keywordAmong(post, i, tailPostKeywords):
+		case depth == 0 && keywordAmong(post, i, keywords):
 			if len(clauses) > 0 {
 				clauses[len(clauses)-1].end = i
 			}
@@ -374,7 +383,7 @@ func tailClauses(post string, dollar bool, before int) ([]tailClause, int) {
 
 // splitTailParts cuts the post tail at its first clause that holds a placeholder.
 func splitTailParts(post string, dollar bool, before int, optional map[int]bool) (string, []DynamicTailPart, error) {
-	clauses, count := tailClauses(post, dollar, before)
+	clauses, count := tailClauses(post, dollar, before, tailPostKeywords)
 	if count == 0 {
 		return post, nil, nil
 	}
@@ -382,7 +391,6 @@ func splitTailParts(post string, dollar bool, before int, optional map[int]bool)
 	if len(clauses) == 0 || clauses[0].start != 0 {
 		return "", nil, errSplitTail
 	}
-	const space = " \t\n\r"
 	rest := ""
 	parts := []DynamicTailPart{}
 	for _, cl := range clauses {
@@ -418,6 +426,59 @@ func splitTailParts(post string, dollar bool, before int, optional map[int]bool)
 		}
 	}
 	return rest, parts, nil
+}
+
+// splitHaving moves a parameterized HAVING clause out of pre and returns unchanged when HAVING has no parameter
+func splitHaving(pre string, dollar bool, before int, optional map[int]bool, terms int) (string, []DynamicTailPart, error) {
+	clauses, count := tailClauses(pre, dollar, before, tailPreKeywords)
+	if count == 0 {
+		return pre, nil, nil
+	}
+
+	having := -1
+	for k, cl := range clauses {
+		switch {
+		case keywordAt(pre[cl.start:], 0, "HAVING"):
+			having = k
+		case cl.params > 0:
+			return "", nil, errTailParam
+		}
+	}
+	if having < 0 {
+		return "", nil, errTailParam
+	}
+	if having != len(clauses)-1 {
+		return "", nil, errHavingWindow
+	}
+
+	h := clauses[having]
+	text := pre[h.start:h.end]
+	found, _ := tailClauses(text, dollar, before, []string{"HAVING", "AND"})
+	if len(found) != terms {
+		return "", nil, errHavingSplit
+	}
+
+	parts := []DynamicTailPart{}
+	for k, t := range found {
+		skip := len("AND")
+		if k == 0 {
+			skip = len("HAVING")
+		}
+		switch {
+		case t.params > 1:
+			return "", nil, errHavingSingleParam
+		case t.params == 0:
+			parts = append(parts, DynamicTailPart{Prefix: strings.TrimSpace(text[t.start+skip : t.end])})
+		default:
+			parts = append(parts, DynamicTailPart{
+				Prefix:   strings.TrimLeft(text[t.start+skip:t.placeholderStart], space),
+				Suffix:   strings.TrimRight(text[t.placeholderEnd:t.end], space),
+				Number:   t.number,
+				Optional: optional[t.number],
+			})
+		}
+	}
+	return strings.TrimRight(pre[:h.start], space), parts, nil
 }
 
 func isWordByte(b byte) bool {
