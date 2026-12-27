@@ -14,7 +14,7 @@ require (
 	github.com/jackc/pgx/v4 v4.6.1-0.20200606145419-4e5062306904
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/lib/pq v1.9.0
-	github.com/pgvector/pgvector-go v0.1.1
+	github.com/pgvector/pgvector-go v0.4.1
 	github.com/sqlc-dev/pqtype v0.2.0
 	github.com/sqlc-dev/sqlc-testdata v1.0.0
 	github.com/volatiletech/null/v8 v8.1.2
