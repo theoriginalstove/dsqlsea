@@ -126,6 +126,16 @@ message Query {
   string dynamic_tail_pre = 11;
   // tail_post (ORDER BY, LIMIT, OFFSET, FETCH, FOR) goes after it.
   string dynamic_tail_post = 12;
+  // Clauses from the first parameterised LIMIT or OFFSET
+  repeated DynamicTailPart dynamic_tail_parts = 13;
+}
+
+message DynamicTailPart {
+  string prefix = 1;
+  string suffix = 2;
+  int32 param_number = 3;
+  // the parameter is @dynamic and indicates if we should leave it out if unset
+  bool optional = 4;
 }
 
 message Parameter {

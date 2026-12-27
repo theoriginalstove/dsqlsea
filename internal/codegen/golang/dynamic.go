@@ -8,12 +8,14 @@ import (
 
 type DynamicQuery struct {
 	StaticCount  int
+	HeadArgs     string // the Go expressions for the initial queryParams
 	QuestionMark bool
 	Opts         []DynamicPredicate
 	Steps        []DynamicStep
 	SortColumns  []DynamicSortColumn
 	TailPre      string // static GROUP BY / HAVING / WINDOW, before a run-time ORDER BY
 	TailPost     string // static ORDER BY / LIMIT / OFFSET / FETCH / FOR, after it
+	TailParts    []DynamicTailPart
 }
 
 type DynamicPredicate struct {
@@ -38,6 +40,15 @@ type DynamicStep struct {
 	Connector string
 	Not       bool
 	Cap       int
+}
+
+type DynamicTailPart struct {
+	Prefix   string
+	Suffix   string
+	HasParam bool
+	Optional bool
+	Arg      string
+	VarName  string
 }
 
 func flattenDynamic(n *plugin.DynamicNode, predicates map[string]DynamicPredicate, target string, counter *int) []DynamicStep {

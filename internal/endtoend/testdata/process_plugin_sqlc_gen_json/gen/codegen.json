@@ -69925,7 +69925,8 @@
       "dynamic_order_by": [],
       "dynamic_where": null,
       "dynamic_tail_pre": "",
-      "dynamic_tail_post": ""
+      "dynamic_tail_post": "",
+      "dynamic_tail_parts": []
     },
     {
       "text": "SELECT id, name, bio FROM authors\nORDER BY name",
@@ -70024,7 +70025,8 @@
       "dynamic_order_by": [],
       "dynamic_where": null,
       "dynamic_tail_pre": "",
-      "dynamic_tail_post": ""
+      "dynamic_tail_post": "",
+      "dynamic_tail_parts": []
     },
     {
       "text": "INSERT INTO authors (\n          name, bio\n) VALUES (\n  $1, $2\n)\nRETURNING id, name, bio",
@@ -70190,7 +70192,8 @@
       "dynamic_order_by": [],
       "dynamic_where": null,
       "dynamic_tail_pre": "",
-      "dynamic_tail_post": ""
+      "dynamic_tail_post": "",
+      "dynamic_tail_parts": []
     },
     {
       "text": "DELETE FROM authors\nWHERE id = $1",
@@ -70236,7 +70239,8 @@
       "dynamic_order_by": [],
       "dynamic_where": null,
       "dynamic_tail_pre": "",
-      "dynamic_tail_post": ""
+      "dynamic_tail_post": "",
+      "dynamic_tail_parts": []
     }
   ],
   "sqlc_version": "v0.2.2",

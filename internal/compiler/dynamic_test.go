@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/theoriginalstove/dsqlsea/internal/metadata"
 	"github.com/theoriginalstove/dsqlsea/internal/sql/ast"
 )
@@ -103,6 +105,7 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 		want         string
 		wantPre      string
 		wantPost     string
+		wantParts    []DynamicTailPart
 		wantErr      bool
 	}{
 		{
@@ -431,13 +434,15 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "static parameter in the tail is rejected",
+			name: "required LIMIT parameter becomes a tail part",
 			sql: "SELECT id, at FROM ev\n" +
 				"WHERE org_id = $1 AND kind = $2\n" +
 				"ORDER BY at DESC LIMIT $3",
-			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
-			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
-			wantErr: true,
+			params:    []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost:  "ORDER BY at DESC",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 3}},
 		},
 		{
 			name: "sort only: static LIMIT goes after the run-time ORDER BY",
@@ -476,6 +481,250 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			want:     "SELECT id, rank() OVER (ORDER BY at) AS r FROM ev\nWHERE org_id = $1",
 			wantPost: "LIMIT 50",
 		},
+		{
+			// GROUP without BY is not the GROUP BY clause.
+			name: "sort only: WITHIN GROUP in the select list is not the cut",
+			sql: "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY at) AS p FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org")},
+			md:       metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			want:     "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY at) AS p FROM ev\nWHERE org_id = $1",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "sort only: quoted identifiers named like tail keywords are not the cut",
+			sql: "SELECT id, \"limit\", \"offset\" FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"LIMIT 50",
+			params:   []Parameter{param(1, "org")},
+			md:       metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			want:     "SELECT id, \"limit\", \"offset\" FROM ev\nWHERE org_id = $1",
+			wantPost: "LIMIT 50",
+		},
+		{
+			name: "ORDER and BY on separate lines",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER\n" +
+				"  BY at DESC LIMIT 10",
+			params:   []Parameter{param(1, "org"), param(2, "kind")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "ORDER\n  BY at DESC LIMIT 10",
+		},
+		{
+			// Placeholder numbers do not follow text order: the compiler
+			// numbers OFFSET before LIMIT.
+			name: "tail parts: LIMIT and OFFSET keep text order, not number order",
+			sql: "select id, at from ev\n" +
+				"where org_id = $1 and kind = $2\n" +
+				"order by at desc\n" +
+				"limit $4 offset $3",
+			params:   []Parameter{param(1, "org"), param(2, "kind"), param(3, "off"), param(4, "n")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "select id, at from ev\nwhere org_id = $1",
+			wantPost: "order by at desc",
+			wantParts: []DynamicTailPart{
+				{Prefix: "limit ", Number: 4},
+				{Prefix: "offset ", Number: 3},
+			},
+		},
+		{
+			name: "tail parts: @dynamic LIMIT is optional",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY at DESC LIMIT $3",
+			params:    []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "n": ""}},
+			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost:  "ORDER BY at DESC",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 3, Optional: true}},
+		},
+		{
+			name: "tail parts: @dynamic LIMIT with a required OFFSET",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"LIMIT $4 OFFSET $3",
+			params: []Parameter{param(1, "org"), param(2, "kind"), param(3, "off"), param(4, "n")},
+			md:     metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "n": ""}},
+			want:   "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 4, Optional: true},
+				{Prefix: "OFFSET ", Number: 3},
+			},
+		},
+		{
+			name: "tail parts: the LIMIT is the only dynamic parameter",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"LIMIT $2",
+			params:    []Parameter{param(1, "org"), param(2, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"n": ""}},
+			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 2, Optional: true}},
+		},
+		{
+			name:      "tail parts: @dynamic LIMIT with no WHERE at all",
+			sql:       "SELECT id, at FROM ev LIMIT $1",
+			params:    []Parameter{param(1, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"n": ""}},
+			want:      "SELECT id, at FROM ev",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 1, Optional: true}},
+		},
+		{
+			// The required LIMIT has a higher number than the dynamic
+			// parameter; only statics before the tail must come first.
+			name: "tail parts: entirely dynamic where clause with a required LIMIT",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE kind = $1\n" +
+				"ORDER BY at DESC LIMIT $2",
+			params:    []Parameter{param(1, "kind"), param(2, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:      "SELECT id, at FROM ev",
+			wantPost:  "ORDER BY at DESC",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 2}},
+		},
+		{
+			name: "tail parts: GROUP BY stays in the pre tail",
+			sql: "SELECT kind, count(*) FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind\n" +
+				"LIMIT $3",
+			params:    []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:      "SELECT kind, count(*) FROM ev\nWHERE org_id = $1",
+			wantPre:   "GROUP BY kind",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 3}},
+		},
+		{
+			// A clause after a parameterised one has to stay behind it, so
+			// it becomes a part with no parameter.
+			name: "tail parts: FOR UPDATE after a LIMIT parameter",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY at DESC LIMIT $3 FOR UPDATE",
+			params:   []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:       metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:     "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantPost: "ORDER BY at DESC",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 3},
+				{Prefix: "FOR UPDATE"},
+			},
+		},
+		{
+			name: "tail parts: text after the placeholder is the suffix",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"LIMIT $3::int",
+			params:    []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Suffix: "::int", Number: 3}},
+		},
+		{
+			name: "tail parts: sort only with a required LIMIT",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"LIMIT $2",
+			params:    []Parameter{param(1, "org"), param(2, "n")},
+			md:        metadata.Metadata{Dynamic: true, DynamicSort: []string{"at"}},
+			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 2}},
+		},
+		{
+			name: "tail parts: question marks are numbered by position",
+			sql: "SELECT id, name FROM records\n" +
+				"WHERE tenant_id = ? AND kind = ?\n" +
+				"ORDER BY id LIMIT ? OFFSET ?",
+			params: []Parameter{
+				param(1, "tenant"), param(2, "kind"), param(3, "n"), param(4, "off"),
+			},
+			md:           metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "off": ""}},
+			questionMark: true,
+			want:         "SELECT id, name FROM records\nWHERE tenant_id = ?",
+			wantPost:     "ORDER BY id",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 3},
+				{Prefix: "OFFSET ", Number: 4, Optional: true},
+			},
+		},
+		{
+			// MySQL and SQLite have no OFFSET without LIMIT, so leaving the
+			// limit unset would produce invalid SQL.
+			name: "tail parts: @dynamic LIMIT before an OFFSET is rejected with question marks",
+			sql: "SELECT id, name FROM records\n" +
+				"WHERE tenant_id = ? AND kind = ?\n" +
+				"ORDER BY id LIMIT ? OFFSET ?",
+			params: []Parameter{
+				param(1, "tenant"), param(2, "kind"), param(3, "n"), param(4, "off"),
+			},
+			md:           metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": "", "n": ""}},
+			questionMark: true,
+			wantErr:      true,
+		},
+		{
+			name: "tail parts: a parameter in HAVING is rejected",
+			sql: "SELECT kind, count(*) FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"GROUP BY kind HAVING count(*) > $3",
+			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "min")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			wantErr: true,
+		},
+		{
+			name: "tail parts: a parameter in ORDER BY is rejected",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"ORDER BY $3 LIMIT 10",
+			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "col")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			wantErr: true,
+		},
+		{
+			name: "tail parts: a parameter in FETCH FIRST is rejected",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"FETCH FIRST $3 ROWS ONLY",
+			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "n")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			wantErr: true,
+		},
+		{
+			name: "tail parts: two parameters in one clause are rejected",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1 AND kind = $2\n" +
+				"LIMIT $3 + $4",
+			params:  []Parameter{param(1, "org"), param(2, "kind"), param(3, "a"), param(4, "b")},
+			md:      metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			wantErr: true,
+		},
+		{
+			name: "tail parts: MySQL LIMIT offset, count is rejected",
+			sql: "SELECT id, name FROM records\n" +
+				"WHERE tenant_id = ? AND kind = ?\n" +
+				"LIMIT ?, ?",
+			params: []Parameter{
+				param(1, "tenant"), param(2, "kind"), param(3, "off"), param(4, "n"),
+			},
+			md:           metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			questionMark: true,
+			wantErr:      true,
+		},
+		{
+			// Hand-numbered placeholders: the tail parameter has the lowest
+			// number, so the static left in the base is renumbered from 1. A
+			// part keeps the parameter's own number.
+			name: "tail parts: a tail parameter numbered before a WHERE static",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $2 AND kind = $3\n" +
+				"LIMIT $1",
+			params:    []Parameter{param(1, "n"), param(2, "org"), param(3, "kind")},
+			md:        metadata.Metadata{Dynamic: true, DynamicParams: map[string]string{"kind": ""}},
+			want:      "SELECT id, at FROM ev\nWHERE org_id = $1",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 1}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -483,7 +732,7 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 			got, err := buildDynamicCodegenSQL(tt.sql, tt.params, tt.md, !tt.questionMark)
 			if tt.wantErr {
 				if err == nil {
-					t.Fatalf("expected error, got none (result %q)", got)
+					t.Fatalf("expected error, got none (result %+v)", got)
 				}
 				return
 			}
@@ -491,7 +740,10 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if got.Base != tt.want || got.TailPre != tt.wantPre || got.TailPost != tt.wantPost {
-				t.Fatalf("buildDynamicCodegenSQL mismatch\n got: %q\nwant: base %q pre %q post %q", got, tt.want, tt.wantPre, tt.wantPost)
+				t.Fatalf("buildDynamicCodegenSQL mismatch\n got: %+v\nwant: base %q pre %q post %q", got, tt.want, tt.wantPre, tt.wantPost)
+			}
+			if diff := cmp.Diff(tt.wantParts, got.TailParts); diff != "" {
+				t.Errorf("tail parts mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -744,6 +996,186 @@ func TestBuildDynamicTree(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			assertTree(t, got, tt.want)
+		})
+	}
+}
+
+func TestSplitTailParts(t *testing.T) {
+	tests := []struct {
+		name         string
+		post         string
+		questionMark bool
+		before       int
+		optional     map[int]bool
+		wantRest     string
+		wantParts    []DynamicTailPart
+		wantErr      bool
+	}{
+		{
+			name:     "no placeholder leaves the tail alone",
+			post:     "ORDER BY at DESC LIMIT 50",
+			wantRest: "ORDER BY at DESC LIMIT 50",
+		},
+		{
+			name: "empty tail",
+		},
+		{
+			name:      "LIMIT placeholder after a static ORDER BY",
+			post:      "ORDER BY at DESC LIMIT $3",
+			wantRest:  "ORDER BY at DESC",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 3}},
+		},
+		{
+			name: "LIMIT and OFFSET stay in text order",
+			post: "limit $4 offset $3",
+			wantParts: []DynamicTailPart{
+				{Prefix: "limit ", Number: 4},
+				{Prefix: "offset ", Number: 3},
+			},
+		},
+		{
+			name:     "clauses on separate lines",
+			post:     "ORDER BY at DESC\nLIMIT $2\nOFFSET $1",
+			wantRest: "ORDER BY at DESC",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 2},
+				{Prefix: "OFFSET ", Number: 1},
+			},
+		},
+		{
+			name: "a clause after a placeholder becomes a part with no parameter",
+			post: "LIMIT $3 FOR UPDATE",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 3},
+				{Prefix: "FOR UPDATE"},
+			},
+		},
+		{
+			name:      "text after the placeholder is the suffix",
+			post:      "LIMIT $3::int",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Suffix: "::int", Number: 3}},
+		},
+		{
+			name:      "placeholder inside parentheses",
+			post:      "LIMIT ($3)",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT (", Suffix: ")", Number: 3}},
+		},
+		{
+			name:      "two-digit placeholder",
+			post:      "LIMIT $12",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 12}},
+		},
+		{
+			name:     "optional parameters are flagged",
+			post:     "LIMIT $4 OFFSET $3",
+			optional: map[int]bool{4: true},
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 4, Optional: true},
+				{Prefix: "OFFSET ", Number: 3},
+			},
+		},
+		{
+			name:         "question marks are numbered after the ones before the tail",
+			post:         "ORDER BY id LIMIT ? OFFSET ?",
+			questionMark: true,
+			before:       2,
+			optional:     map[int]bool{4: true},
+			wantRest:     "ORDER BY id",
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 3},
+				{Prefix: "OFFSET ", Number: 4, Optional: true},
+			},
+		},
+		{
+			name:         "optional LIMIT alone is allowed with question marks",
+			post:         "ORDER BY id LIMIT ?",
+			questionMark: true,
+			before:       2,
+			optional:     map[int]bool{3: true},
+			wantRest:     "ORDER BY id",
+			wantParts:    []DynamicTailPart{{Prefix: "LIMIT ", Number: 3, Optional: true}},
+		},
+		{
+			name:         "optional LIMIT before an OFFSET parameter is rejected with question marks",
+			post:         "LIMIT ? OFFSET ?",
+			questionMark: true,
+			before:       2,
+			optional:     map[int]bool{3: true},
+			wantErr:      true,
+		},
+		{
+			name:         "optional LIMIT before a literal OFFSET is rejected with question marks",
+			post:         "LIMIT ? OFFSET 10",
+			questionMark: true,
+			before:       2,
+			optional:     map[int]bool{3: true},
+			wantErr:      true,
+		},
+		{
+			name:     "optional LIMIT before a literal OFFSET is allowed with dollar placeholders",
+			post:     "LIMIT $3 OFFSET 10",
+			optional: map[int]bool{3: true},
+			wantParts: []DynamicTailPart{
+				{Prefix: "LIMIT ", Number: 3, Optional: true},
+				{Prefix: "OFFSET 10"},
+			},
+		},
+		{
+			name:      "a placeholder inside a string literal is text",
+			post:      "ORDER BY coalesce(note, '$1') LIMIT $2",
+			wantRest:  "ORDER BY coalesce(note, '$1')",
+			wantParts: []DynamicTailPart{{Prefix: "LIMIT ", Number: 2}},
+		},
+		{
+			name:         "a question mark inside a string literal is text",
+			post:         "ORDER BY coalesce(note, '?') LIMIT ?",
+			questionMark: true,
+			before:       1,
+			wantRest:     "ORDER BY coalesce(note, '?')",
+			wantParts:    []DynamicTailPart{{Prefix: "LIMIT ", Number: 2}},
+		},
+		{
+			name:    "placeholder in ORDER BY is rejected",
+			post:    "ORDER BY $3 LIMIT 10",
+			wantErr: true,
+		},
+		{
+			name:    "placeholder in FETCH is rejected",
+			post:    "FETCH FIRST $3 ROWS ONLY",
+			wantErr: true,
+		},
+		{
+			name:    "two placeholders in one clause are rejected",
+			post:    "LIMIT $3 + $4",
+			wantErr: true,
+		},
+		{
+			name:         "MySQL LIMIT offset, count is rejected",
+			post:         "LIMIT ?, ?",
+			questionMark: true,
+			before:       2,
+			wantErr:      true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rest, parts, err := splitTailParts(tt.post, !tt.questionMark, tt.before, tt.optional)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got none (rest %q parts %+v)", rest, parts)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if rest != tt.wantRest {
+				t.Errorf("rest mismatch\n got: %q\nwant: %q", rest, tt.wantRest)
+			}
+			if diff := cmp.Diff(tt.wantParts, parts); diff != "" {
+				t.Errorf("tail parts mismatch (-want +got):\n%s", diff)
+			}
 		})
 	}
 }

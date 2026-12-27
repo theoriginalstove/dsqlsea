@@ -1,5 +1,15 @@
 package golang
 
+// dynamicLocals are the variables the dynamic query templates declare in the generated method.
+var dynamicLocals = map[string]bool{
+	"query":       true,
+	"queryParams": true,
+	"conds":       true,
+	"n":           true,
+	"opts":        true,
+	"ph":          true,
+}
+
 func escape(s string) string {
 	if IsReserved(s) {
 		return s + "_"

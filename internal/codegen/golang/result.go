@@ -231,6 +231,13 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 
 		qpl := int(*options.QueryParameterLimit)
 
+		tailParam := map[int32]bool{}
+		for _, part := range query.GetDynamicTailParts() {
+			if n := part.GetParamNumber(); n > 0 {
+				tailParam[n] = true
+			}
+		}
+
 		var staticParams, dynamicParams []*plugin.Parameter
 		for _, p := range query.Params {
 			if p.Column.GetIsDynamic() {
@@ -240,10 +247,16 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 		}
 
+		isDynamic := len(dynamicParams) > 0 || len(query.GetDynamicOrderBy()) > 0
+
 		if len(staticParams) == 1 && qpl != 0 {
-			p := query.Params[0]
+			p := staticParams[0]
+			name := escape(paramName(p))
+			if isDynamic && dynamicLocals[name] {
+				name += "_"
+			}
 			gq.Arg = QueryValue{
-				Name:           escape(paramName(p)),
+				Name:           name,
 				DBName:         p.Column.GetName(),
 				Typ:            qualifyType(goType(req, options, p.Column), models, qualifier),
 				SQLDriver:      sqlpkg,
@@ -278,15 +291,41 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 		}
 
-		if len(dynamicParams) > 0 || len(query.GetDynamicOrderBy()) > 0 {
+		if isDynamic {
+			exprs := gq.Arg.paramExprs()
+			if len(exprs) != len(staticParams) {
+				return nil, fmt.Errorf("dynamic query %q: could not match arguments to parameters", query.Name)
+			}
+			headArgs := []string{}
+			tailArg := map[int32]string{}
+			for k, p := range staticParams {
+				if tailParam[p.Number] {
+					tailArg[p.Number] = exprs[k]
+				} else {
+					headArgs = append(headArgs, exprs[k])
+				}
+			}
 			dq := &DynamicQuery{
-				StaticCount:  len(staticParams),
+				StaticCount:  len(headArgs),
+				HeadArgs:     joinParamExprs(headArgs),
 				QuestionMark: req.Settings.GetEngine() == "mysql" || req.Settings.GetEngine() == "sqlite",
 				TailPre:      query.GetDynamicTailPre(),
 				TailPost:     query.GetDynamicTailPost(),
 			}
 			preds := make(map[string]DynamicPredicate, len(dynamicParams))
+			tailVar := map[int32]string{}
 			for _, p := range dynamicParams {
+				if tailParam[p.Number] {
+					field := StructName(p.Column.GetName(), options)
+					opt := DynamicPredicate{
+						FieldName: field,
+						VarName:   sdk.LowerTitle(field),
+						GoType:    qualifyType(goType(req, options, p.Column), models, qualifier),
+					}
+					dq.Opts = append(dq.Opts, opt)
+					tailVar[p.Number] = opt.VarName
+					continue
+				}
 				isSlice := p.Column.GetIsSqlcSlice()
 				var sqlOp string
 				if !isSlice {
@@ -322,6 +361,22 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				for _, child := range root.GetChildren() {
 					dq.Steps = append(dq.Steps, flattenDynamic(child, preds, "conds", &counter)...)
 				}
+			}
+
+			for _, part := range query.GetDynamicTailParts() {
+				n := part.GetParamNumber()
+				tp := DynamicTailPart{
+					Prefix:   part.GetPrefix(),
+					Suffix:   part.GetSuffix(),
+					HasParam: n > 0,
+					Optional: part.GetOptional(),
+					Arg:      tailArg[n],
+					VarName:  tailVar[n],
+				}
+				if tp.HasParam && tp.Arg == "" && tp.VarName == "" {
+					return nil, fmt.Errorf("dynamic query %q: no argument for parameter %d", query.Name, n)
+				}
+				dq.TailParts = append(dq.TailParts, tp)
 			}
 
 			for _, col := range query.GetDynamicOrderBy() {

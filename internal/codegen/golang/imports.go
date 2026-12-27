@@ -417,7 +417,11 @@ func (i *importer) queryImports(filename string) fileImports {
 	for _, q := range gq {
 		if q.Dynamic != nil {
 			hasDynamic = true
-			if len(q.Dynamic.Opts) > 0 && !q.Dynamic.QuestionMark {
+			usesPlaceholder := len(q.Dynamic.Opts) > 0
+			for _, part := range q.Dynamic.TailParts {
+				usesPlaceholder = usesPlaceholder || part.HasParam
+			}
+			if usesPlaceholder && !q.Dynamic.QuestionMark {
 				hasDynamicPredicate = true
 			}
 		}
