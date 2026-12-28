@@ -171,18 +171,39 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	var wantTail bool
 	havingTerms := 0
 	if md.Dynamic {
-		if md.Cmd != metadata.CmdOne && md.Cmd != metadata.CmdMany {
-			return nil, fmt.Errorf("query %q: @dynamic and @dynamic-sort are only supported on :one and :many queries, not %s", name, md.Cmd)
+		switch md.Cmd {
+		case metadata.CmdOne, metadata.CmdMany, metadata.CmdExec, metadata.CmdExecRows:
+		default:
+			return nil, fmt.Errorf("query %q: @dynamic and @dynamic-sort are only supported on :one, :many, :exec, :execrows queries, not %s", name, md.Cmd)
 		}
-		sel, ok := raw.Stmt.(*ast.SelectStmt)
-		if !ok {
-			return nil, fmt.Errorf("dynamic query %q must be a SELECT", name)
+
+		var where ast.Node
+		isSelect := false
+		switch n := raw.Stmt.(type) {
+		case *ast.SelectStmt:
+			isSelect = true
+			where = n.WhereClause
+			wantTail = hasStaticTail(n)
+			if n.HavingClause != nil {
+				havingTerms = len(flattenBool(n.HavingClause, ast.BoolExprTypeAnd))
+			}
+		case *ast.UpdateStmt:
+			err := checkDynamicSet(name, n.TargetList, anlys.Parameters, md)
+			if err != nil {
+				return nil, err
+			}
+			where = n.WhereClause
+			wantTail = hasMutationTail(n.ReturningList, n.LimitCount)
+		case *ast.DeleteStmt:
+			where = n.WhereClause
+			wantTail = hasMutationTail(n.ReturningList, n.LimitCount)
+		default:
+			return nil, fmt.Errorf("query %q: @dynamic and @dynamic-sort are only supported on SELECT, UPDATE, and DELETE queries", name)
 		}
-		wantTail = hasStaticTail(sel)
-		if sel.HavingClause != nil {
-			havingTerms = len(flattenBool(sel.HavingClause, ast.BoolExprTypeAnd))
+		if !isSelect && len(md.DynamicSort) > 0 {
+			return nil, fmt.Errorf("query %q: @dynamic-sort is only supported on SELECT queries", name)
 		}
-		dynamicWhere, err = buildDynamicTree(sel.WhereClause, anlys.Parameters, md)
+		dynamicWhere, err = buildDynamicTree(where, anlys.Parameters, md)
 		if err != nil {
 			return nil, err
 		}

@@ -29,7 +29,9 @@ type {{$q.MethodName}}Opts struct {
 	{{.VarName}} *{{.GoType}}
 	{{- end}}
 {{- end}}
+	{{- if $q.Dynamic.SortColumns}}
 	orderBy []string
+	{{- end}}
 }
 {{range $q.Dynamic.Opts}}
 func (o {{$q.MethodName}}Opts) {{.FieldName}}(v {{.GoType}}) {{$q.MethodName}}Opts {
@@ -57,7 +59,7 @@ func (o {{$q.MethodName}}Opts) OrderBy(col {{$q.MethodName}}OrderByColumn, desc 
 {{end -}}
 {{range $q.Comments}}//{{.}}
 {{end -}}
-func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ({{if eq $q.Cmd ":one"}}{{$q.Ret.DefineType}}{{else}}[]{{$q.Ret.DefineType}}{{end}}, error) {
+func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) {{if eq $q.Cmd ":one"}}({{$q.Ret.DefineType}}, error){{else if eq $q.Cmd ":many"}}([]{{$q.Ret.DefineType}}, error){{else if eq $q.Cmd ":execrows"}}(int64, error){{else}}error{{end}} {
 	query := {{$q.ConstantName}}
 	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
 	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
@@ -137,9 +139,11 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 		query += " HAVING " + strings.Join(having, " AND ")
 	}
 	{{- end}}
+	{{- if $q.Dynamic.SortColumns}}
 	if len(opts.orderBy) > 0 {
 		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
+	{{- end}}
 	{{- if $q.Dynamic.TailPost}}
 	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
 	{{- end}}
@@ -176,6 +180,20 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	}
 	{{- end}}
 	return {{$q.Ret.ReturnName}}, err
+{{- else if eq $q.Cmd ":exec"}}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	{{- if $.WrapErrors}}
+	if err != nil {
+		err = fmt.Errorf("query {{$q.MethodName}}: %w", err)
+	}
+	{{- end}}
+	return err
+{{- else if eq $q.Cmd ":execrows"}}
+	result, err := q.db.ExecContext(ctx, query, queryParams...)
+	if err != nil {
+		return 0, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", err){{else}}err{{end}}
+	}
+	return result.RowsAffected()
 {{- else}}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {

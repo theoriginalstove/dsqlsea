@@ -890,9 +890,6 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 	}
 }
 
-// TestBuildDynamicCodegenSQLWhereStatic covers where the WHERE clause is cut:
-// the choice between " WHERE " and " AND " for the run-time conditions depends
-// on a static condition being kept in Base, not on a static parameter existing.
 func TestBuildDynamicCodegenSQLWhereStatic(t *testing.T) {
 	dyn := func(names ...string) metadata.Metadata {
 		dp := make(map[string]string, len(names))
@@ -1069,6 +1066,187 @@ func TestBuildDynamicCodegenSQLWhereStatic(t *testing.T) {
 			}
 			if got.Base != tt.want {
 				t.Errorf("base mismatch\n got: %q\nwant: %q", got.Base, tt.want)
+			}
+			if got.WhereStatic != tt.wantStatic {
+				t.Errorf("WhereStatic = %v, want %v", got.WhereStatic, tt.wantStatic)
+			}
+		})
+	}
+}
+
+func TestBuildDynamicCodegenSQLMutations(t *testing.T) {
+	dyn := func(names ...string) metadata.Metadata {
+		dp := make(map[string]string, len(names))
+		for _, n := range names {
+			dp[n] = ""
+		}
+		return metadata.Metadata{Dynamic: true, DynamicParams: dp}
+	}
+
+	tests := []struct {
+		name         string
+		sql          string
+		params       []Parameter
+		md           metadata.Metadata
+		questionMark bool
+		want         string
+		wantPost     string
+		wantParts    []DynamicTailPart
+		wantStatic   bool
+		wantErr      bool
+	}{
+		{
+			name: "update_set_param_dynamic_where",
+			sql: "UPDATE records SET status = $1\n" +
+				"WHERE name = $2",
+			params: []Parameter{param(1, "status"), param(2, "name")},
+			md:     dyn("name"),
+			want:   "UPDATE records SET status = $1",
+		},
+		{
+			name: "update_set_param_static_then_dynamic",
+			sql: "UPDATE records SET status = $1\n" +
+				"WHERE tenant_id = $2\n" +
+				"  AND name = $3",
+			params: []Parameter{param(1, "status"), param(2, "tenant_id"), param(3, "name")},
+			md:     dyn("name"),
+			want: "UPDATE records SET status = $1\n" +
+				"WHERE tenant_id = $2",
+			wantStatic: true,
+		},
+		{
+			// The AND belongs to the SET expression, before the WHERE.
+			name: "update_and_inside_set_ignored",
+			sql: "UPDATE records SET flagged = (age > 65 AND status = 'open')\n" +
+				"WHERE name = $1",
+			params: []Parameter{param(1, "name")},
+			md:     dyn("name"),
+			want:   "UPDATE records SET flagged = (age > 65 AND status = 'open')",
+		},
+		{
+			name: "update_from_join_condition_kept",
+			sql: "UPDATE records r SET status = $1 FROM tenants t\n" +
+				"WHERE t.id = r.tenant_id\n" +
+				"  AND r.name = $2",
+			params: []Parameter{param(1, "status"), param(2, "name")},
+			md:     dyn("name"),
+			want: "UPDATE records r SET status = $1 FROM tenants t\n" +
+				"WHERE t.id = r.tenant_id",
+			wantStatic: true,
+		},
+		{
+			name: "delete_dynamic_where",
+			sql: "DELETE FROM records\n" +
+				"WHERE name = $1",
+			params: []Parameter{param(1, "name")},
+			md:     dyn("name"),
+			want:   "DELETE FROM records",
+		},
+		{
+			name: "delete_static_then_dynamic",
+			sql: "DELETE FROM records\n" +
+				"WHERE tenant_id = $1\n" +
+				"  AND name = $2",
+			params: []Parameter{param(1, "tenant_id"), param(2, "name")},
+			md:     dyn("name"),
+			want: "DELETE FROM records\n" +
+				"WHERE tenant_id = $1",
+			wantStatic: true,
+		},
+		{
+			name: "update_returning_kept",
+			sql: "UPDATE records SET status = $1\n" +
+				"WHERE tenant_id = $2\n" +
+				"  AND name = $3\n" +
+				"RETURNING id, status",
+			params: []Parameter{param(1, "status"), param(2, "tenant_id"), param(3, "name")},
+			md:     dyn("name"),
+			want: "UPDATE records SET status = $1\n" +
+				"WHERE tenant_id = $2",
+			wantPost:   "RETURNING id, status",
+			wantStatic: true,
+		},
+		{
+			name: "delete_returning_kept",
+			sql: "DELETE FROM records\n" +
+				"WHERE name = $1\n" +
+				"RETURNING id",
+			params:   []Parameter{param(1, "name")},
+			md:       dyn("name"),
+			want:     "DELETE FROM records",
+			wantPost: "RETURNING id",
+		},
+		{
+			// A parameter after the run-time conditions can only be a LIMIT or
+			// OFFSET value (or a HAVING term on a SELECT).
+			name: "update_param_in_returning_rejected",
+			sql: "UPDATE records SET status = $1\n" +
+				"WHERE name = $2\n" +
+				"RETURNING id, $3::text AS label",
+			params:  []Parameter{param(1, "status"), param(2, "name"), param(3, "label")},
+			md:      dyn("name"),
+			wantErr: true,
+		},
+		{
+			// Optional SET columns are a separate feature (@dynamic-set).
+			name: "update_dynamic_param_in_set_rejected",
+			sql: "UPDATE records SET status = $1\n" +
+				"WHERE tenant_id = $2",
+			params:  []Parameter{param(1, "status"), param(2, "tenant_id")},
+			md:      dyn("status"),
+			wantErr: true,
+		},
+		{
+			name: "mysql_update_order_by_limit_kept",
+			sql: "UPDATE records SET status = ?\n" +
+				"WHERE tenant_id = ? AND name = ?\n" +
+				"ORDER BY id LIMIT 10",
+			params:       []Parameter{param(1, "status"), param(2, "tenant_id"), param(3, "name")},
+			md:           dyn("name"),
+			questionMark: true,
+			want: "UPDATE records SET status = ?\n" +
+				"WHERE tenant_id = ?",
+			wantPost:   "ORDER BY id LIMIT 10",
+			wantStatic: true,
+		},
+		{
+			name: "mysql_delete_limit_param_tail_part",
+			sql: "DELETE FROM records\n" +
+				"WHERE tenant_id = ? AND name = ?\n" +
+				"LIMIT ?",
+			params:       []Parameter{param(1, "tenant_id"), param(2, "name"), param(3, "n")},
+			md:           dyn("name"),
+			questionMark: true,
+			want: "DELETE FROM records\n" +
+				"WHERE tenant_id = ?",
+			wantParts:  []DynamicTailPart{{Prefix: "LIMIT ", Number: 3}},
+			wantStatic: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := buildDynamicCodegenSQL(tt.sql, tt.params, tt.md, !tt.questionMark, 0)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got none (result %+v)", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.Base != tt.want {
+				t.Errorf("base mismatch\n got: %q\nwant: %q", got.Base, tt.want)
+			}
+			if got.TailPre != "" {
+				t.Errorf("TailPre = %q, want empty", got.TailPre)
+			}
+			if got.TailPost != tt.wantPost {
+				t.Errorf("TailPost = %q, want %q", got.TailPost, tt.wantPost)
+			}
+			if diff := cmp.Diff(tt.wantParts, got.TailParts); diff != "" {
+				t.Errorf("tail parts mismatch (-want +got):\n%s", diff)
 			}
 			if got.WhereStatic != tt.wantStatic {
 				t.Errorf("WhereStatic = %v, want %v", got.WhereStatic, tt.wantStatic)

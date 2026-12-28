@@ -1,2 +1,2 @@
 # package querytest
-query.sql:1:1: query "DeleteRecords": @dynamic and @dynamic-sort are only supported on :one and :many queries, not :batchexec
+query.sql:1:1: query "DeleteRecords": @dynamic and @dynamic-sort are only supported on :one, :many, :exec, :execrows queries, not :batchexec
