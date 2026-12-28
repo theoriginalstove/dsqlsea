@@ -32,7 +32,9 @@ type {{$q.MethodName}}Opts struct {
 	{{.VarName}} *{{.GoType}}
 	{{- end}}
 {{- end}}
+	{{- if $q.Dynamic.SortColumns}}
 	orderBy []string
+	{{- end}}
 }
 {{range $q.Dynamic.Opts}}
 func (o {{$q.MethodName}}Opts) {{.FieldName}}(v {{.GoType}}) {{$q.MethodName}}Opts {
@@ -71,98 +73,7 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 {{- else -}}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ({{$q.Ret.DefineType}}, error) {
 {{- end}}
-	query := {{$q.ConstantName}}
-	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
-	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
-	n := {{$q.Dynamic.StaticCount}}
-	_ = n
-{{- range $q.Dynamic.Steps}}
-	{{- if eq .Kind "open"}}
-	{{.SliceVar}} := make([]string, 0, {{.Cap}})
-	{{- else if eq .Kind "close"}}
-	switch len({{.SliceVar}}) {
-	case 0:
-	case 1:
-		{{.Target}} = append({{.Target}}, {{if .Not}}"NOT ("+{{.SliceVar}}[0]+")"{{else}}{{.SliceVar}}[0]{{end}})
-	default:
-		{{.Target}} = append({{.Target}}, {{if .Not}}"NOT "+{{end}}"("+strings.Join({{.SliceVar}}, " {{.Connector}} ")+")")
-	}
-	{{- else}}
-	{{- if .Predicate.IsSlice}}
-	if len(opts.{{.Predicate.VarName}}) > 0 {
-		ph := make([]string, len(opts.{{.Predicate.VarName}}))
-		for i, v := range opts.{{.Predicate.VarName}} {
-			n++
-			ph[i] = fmt.Sprintf("$%d", n)
-			queryParams = append(queryParams, v)
-		}
-		{{.Target}} = append({{.Target}}, "{{.Predicate.Column}} IN ("+strings.Join(ph, ", ")+")")
-	}
-	{{- else}}
-	if opts.{{.Predicate.VarName}} != nil {
-		n++
-		{{.Target}} = append({{.Target}}, fmt.Sprintf("{{.Predicate.Column}} {{.Predicate.SQLOp}} $%d", n))
-		queryParams = append(queryParams, *opts.{{.Predicate.VarName}})
-	}
-	{{- end}}
-	{{- end}}
-{{- end}}
-	if len(conds) > 0 {
-		query += " {{if $q.Dynamic.WhereStatic}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
-	}
-	{{- if $q.Dynamic.TailPre}}
-	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
-	{{- end}}
-	{{- if $q.Dynamic.HavingParts}}
-	having := make([]string, 0, {{len $q.Dynamic.HavingParts}})
-	{{- range $q.Dynamic.HavingParts}}
-	{{- if not .HasParam}}
-	having = append(having, {{printf "%q" .Prefix}})
-	{{- else if .Optional}}
-	if opts.{{.VarName}} != nil {
-		{{- if $q.Dynamic.QuestionMark}}
-		having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
-		{{- else}}
-		n++
-		having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
-		{{- end}}
-		queryParams = append(queryParams, *opts.{{.VarName}})
-	}
-	{{- else}}
-	{{- if $q.Dynamic.QuestionMark}}
-	having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
-	{{- else}}
-	n++
-	having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
-	{{- end}}
-	queryParams = append(queryParams, {{.Arg}})
-	{{- end}}
-	{{- end}}
-	if len(having) > 0 {
-		query += " HAVING " + strings.Join(having, " AND ")
-	}
-	{{- end}}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
-	}
-	{{- if $q.Dynamic.TailPost}}
-	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
-	{{- end}}
-	{{- range $q.Dynamic.TailParts}}
-	{{- if not .HasParam}}
-	query += " " + {{printf "%q" .Prefix}}
-	{{- else if .Optional}}
-	if opts.{{.VarName}} != nil {
-		n++
-		query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
-		queryParams = append(queryParams, *opts.{{.VarName}})
-	}
-	{{- else}}
-	n++
-	query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
-	queryParams = append(queryParams, {{.Arg}})
-	{{- end}}
-	{{- end}}
+{{- template "dynamicBuildPgx" $q}}
 	row := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.QueryRow(ctx, query, queryParams...)
 	var {{$q.Ret.Name}} {{$q.Ret.Type}}
 	err := row.Scan({{$q.Ret.Scan}})
@@ -207,98 +118,7 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 {{- else -}}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ([]{{$q.Ret.DefineType}}, error) {
 {{- end}}
-	query := {{$q.ConstantName}}
-	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
-	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
-	n := {{$q.Dynamic.StaticCount}}
-	_ = n
-{{- range $q.Dynamic.Steps}}
-	{{- if eq .Kind "open"}}
-	{{.SliceVar}} := make([]string, 0, {{.Cap}})
-	{{- else if eq .Kind "close"}}
-	switch len({{.SliceVar}}) {
-	case 0:
-	case 1:
-		{{.Target}} = append({{.Target}}, {{if .Not}}"NOT ("+{{.SliceVar}}[0]+")"{{else}}{{.SliceVar}}[0]{{end}})
-	default:
-		{{.Target}} = append({{.Target}}, {{if .Not}}"NOT "+{{end}}"("+strings.Join({{.SliceVar}}, " {{.Connector}} ")+")")
-	}
-	{{- else}}
-	{{- if .Predicate.IsSlice}}
-	if len(opts.{{.Predicate.VarName}}) > 0 {
-		ph := make([]string, len(opts.{{.Predicate.VarName}}))
-		for i, v := range opts.{{.Predicate.VarName}} {
-			n++
-			ph[i] = fmt.Sprintf("$%d", n)
-			queryParams = append(queryParams, v)
-		}
-		{{.Target}} = append({{.Target}}, "{{.Predicate.Column}} IN ("+strings.Join(ph, ", ")+")")
-	}
-	{{- else}}
-	if opts.{{.Predicate.VarName}} != nil {
-		n++
-		{{.Target}} = append({{.Target}}, fmt.Sprintf("{{.Predicate.Column}} {{.Predicate.SQLOp}} $%d", n))
-		queryParams = append(queryParams, *opts.{{.Predicate.VarName}})
-	}
-	{{- end}}
-	{{- end}}
-{{- end}}
-	if len(conds) > 0 {
-		query += " {{if $q.Dynamic.WhereStatic}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
-	}
-	{{- if $q.Dynamic.TailPre}}
-	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
-	{{- end}}
-	{{- if $q.Dynamic.HavingParts}}
-	having := make([]string, 0, {{len $q.Dynamic.HavingParts}})
-	{{- range $q.Dynamic.HavingParts}}
-	{{- if not .HasParam}}
-	having = append(having, {{printf "%q" .Prefix}})
-	{{- else if .Optional}}
-	if opts.{{.VarName}} != nil {
-		{{- if $q.Dynamic.QuestionMark}}
-		having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
-		{{- else}}
-		n++
-		having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
-		{{- end}}
-		queryParams = append(queryParams, *opts.{{.VarName}})
-	}
-	{{- else}}
-	{{- if $q.Dynamic.QuestionMark}}
-	having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
-	{{- else}}
-	n++
-	having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
-	{{- end}}
-	queryParams = append(queryParams, {{.Arg}})
-	{{- end}}
-	{{- end}}
-	if len(having) > 0 {
-		query += " HAVING " + strings.Join(having, " AND ")
-	}
-	{{- end}}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
-	}
-	{{- if $q.Dynamic.TailPost}}
-	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
-	{{- end}}
-	{{- range $q.Dynamic.TailParts}}
-	{{- if not .HasParam}}
-	query += " " + {{printf "%q" .Prefix}}
-	{{- else if .Optional}}
-	if opts.{{.VarName}} != nil {
-		n++
-		query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
-		queryParams = append(queryParams, *opts.{{.VarName}})
-	}
-	{{- else}}
-	n++
-	query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
-	queryParams = append(queryParams, {{.Arg}})
-	{{- end}}
-	{{- end}}
+{{- template "dynamicBuildPgx" $q}}
 	rows, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Query(ctx, query, queryParams...)
 	if err != nil {
 		return nil, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", err){{else}}err{{end}}
@@ -356,6 +176,27 @@ func (q *Queries) {{.MethodName}}(ctx context.Context, {{.Arg.Pair}}) ([]{{.Ret.
 {{end}}
 
 {{if eq .Cmd ":exec"}}
+{{if .Dynamic}}
+{{$q := .}}
+{{range $q.Comments}}//{{.}}
+{{end -}}
+{{- if $.EmitMethodsWithDBArgument -}}
+func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) error {
+{{- else -}}
+func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) error {
+{{- end}}
+{{- template "dynamicBuildPgx" $q}}
+	_, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Exec(ctx, query, queryParams...)
+	{{- if $.WrapErrors }}
+	if err != nil {
+		return fmt.Errorf("query {{$q.MethodName}}: %w", err)
+	}
+	return nil
+	{{- else }}
+	return err
+	{{- end }}
+}
+{{else}}
 {{range .Comments}}//{{.}}
 {{end -}}
 {{- if $.EmitMethodsWithDBArgument -}}
@@ -375,8 +216,26 @@ func (q *Queries) {{.MethodName}}(ctx context.Context, {{.Arg.Pair}}) error {
 	{{- end }}
 }
 {{end}}
+{{end}}
 
 {{if eq .Cmd ":execrows"}}
+{{if .Dynamic}}
+{{$q := .}}
+{{range $q.Comments}}//{{.}}
+{{end -}}
+{{- if $.EmitMethodsWithDBArgument -}}
+func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) (int64, error) {
+{{- else -}}
+func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) (int64, error) {
+{{- end}}
+{{- template "dynamicBuildPgx" $q}}
+	result, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Exec(ctx, query, queryParams...)
+	if err != nil {
+		return 0, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", err){{else}}err{{end}}
+	}
+	return result.RowsAffected(), nil
+}
+{{else}}
 {{range .Comments}}//{{.}}
 {{end -}}
 {{if $.EmitMethodsWithDBArgument -}}
@@ -391,6 +250,7 @@ func (q *Queries) {{.MethodName}}(ctx context.Context, {{.Arg.Pair}}) (int64, er
 	}
 	return result.RowsAffected(), nil
 }
+{{end}}
 {{end}}
 
 {{if eq .Cmd ":execresult"}}
@@ -416,3 +276,100 @@ func (q *Queries) {{.MethodName}}(ctx context.Context, {{.Arg.Pair}}) (pgconn.Co
 {{end}}
 {{end}}
 {{end}}
+
+{{define "dynamicBuildPgx"}}{{$q := .}}
+	query := {{$q.ConstantName}}
+	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
+	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
+	n := {{$q.Dynamic.StaticCount}}
+	_ = n
+{{- range $q.Dynamic.Steps}}
+	{{- if eq .Kind "open"}}
+	{{.SliceVar}} := make([]string, 0, {{.Cap}})
+	{{- else if eq .Kind "close"}}
+	switch len({{.SliceVar}}) {
+	case 0:
+	case 1:
+		{{.Target}} = append({{.Target}}, {{if .Not}}"NOT ("+{{.SliceVar}}[0]+")"{{else}}{{.SliceVar}}[0]{{end}})
+	default:
+		{{.Target}} = append({{.Target}}, {{if .Not}}"NOT "+{{end}}"("+strings.Join({{.SliceVar}}, " {{.Connector}} ")+")")
+	}
+	{{- else}}
+	{{- if .Predicate.IsSlice}}
+	if len(opts.{{.Predicate.VarName}}) > 0 {
+		ph := make([]string, len(opts.{{.Predicate.VarName}}))
+		for i, v := range opts.{{.Predicate.VarName}} {
+			n++
+			ph[i] = fmt.Sprintf("$%d", n)
+			queryParams = append(queryParams, v)
+		}
+		{{.Target}} = append({{.Target}}, "{{.Predicate.Column}} IN ("+strings.Join(ph, ", ")+")")
+	}
+	{{- else}}
+	if opts.{{.Predicate.VarName}} != nil {
+		n++
+		{{.Target}} = append({{.Target}}, fmt.Sprintf("{{.Predicate.Column}} {{.Predicate.SQLOp}} $%d", n))
+		queryParams = append(queryParams, *opts.{{.Predicate.VarName}})
+	}
+	{{- end}}
+	{{- end}}
+{{- end}}
+	if len(conds) > 0 {
+		query += " {{if $q.Dynamic.WhereStatic}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
+	}
+	{{- if $q.Dynamic.TailPre}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
+	{{- end}}
+	{{- if $q.Dynamic.HavingParts}}
+	having := make([]string, 0, {{len $q.Dynamic.HavingParts}})
+	{{- range $q.Dynamic.HavingParts}}
+	{{- if not .HasParam}}
+	having = append(having, {{printf "%q" .Prefix}})
+	{{- else if .Optional}}
+	if opts.{{.VarName}} != nil {
+		{{- if $q.Dynamic.QuestionMark}}
+		having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
+		{{- else}}
+		n++
+		having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
+		{{- end}}
+		queryParams = append(queryParams, *opts.{{.VarName}})
+	}
+	{{- else}}
+	{{- if $q.Dynamic.QuestionMark}}
+	having = append(having, {{printf "%q" (printf "%s?%s" .Prefix .Suffix)}})
+	{{- else}}
+	n++
+	having = append(having, {{printf "%q" .Prefix}}+fmt.Sprintf("$%d", n){{if .Suffix}}+{{printf "%q" .Suffix}}{{end}})
+	{{- end}}
+	queryParams = append(queryParams, {{.Arg}})
+	{{- end}}
+	{{- end}}
+	if len(having) > 0 {
+		query += " HAVING " + strings.Join(having, " AND ")
+	}
+	{{- end}}
+	{{- if $q.Dynamic.SortColumns}}
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	{{- end}}
+	{{- if $q.Dynamic.TailPost}}
+	query += " " + {{printf "%q" $q.Dynamic.TailPost}}
+	{{- end}}
+	{{- range $q.Dynamic.TailParts}}
+	{{- if not .HasParam}}
+	query += " " + {{printf "%q" .Prefix}}
+	{{- else if .Optional}}
+	if opts.{{.VarName}} != nil {
+		n++
+		query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
+		queryParams = append(queryParams, *opts.{{.VarName}})
+	}
+	{{- else}}
+	n++
+	query += " " + {{printf "%q" .Prefix}} + fmt.Sprintf("$%d", n){{if .Suffix}} + {{printf "%q" .Suffix}}{{end}}
+	queryParams = append(queryParams, {{.Arg}})
+	{{- end}}
+	{{- end}}
+{{- end}}

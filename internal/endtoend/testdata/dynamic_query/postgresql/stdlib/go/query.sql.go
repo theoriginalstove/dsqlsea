@@ -105,9 +105,8 @@ type ExcludeContactsRow struct {
 }
 
 type ExcludeContactsOpts struct {
-	name    *string
-	status  *string
-	orderBy []string
+	name   *string
+	status *string
 }
 
 func (o ExcludeContactsOpts) Name(v string) ExcludeContactsOpts {
@@ -154,9 +153,6 @@ func (q *Queries) ExcludeContacts(ctx context.Context, tenantID int64, opts Excl
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
 	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
-	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
@@ -198,8 +194,7 @@ type GetNewestRecordRow struct {
 }
 
 type GetNewestRecordOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o GetNewestRecordOpts) Name(v string) GetNewestRecordOpts {
@@ -222,9 +217,6 @@ func (q *Queries) GetNewestRecord(ctx context.Context, tenantID int64, opts GetN
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY created_at DESC, id DESC\nLIMIT 1"
 	row := q.db.QueryRowContext(ctx, query, queryParams...)
@@ -251,9 +243,8 @@ type GetRecordRow struct {
 }
 
 type GetRecordOpts struct {
-	name    *string
-	age     *int32
-	orderBy []string
+	name *string
+	age  *int32
 }
 
 func (o GetRecordOpts) Name(v string) GetRecordOpts {
@@ -286,9 +277,6 @@ func (q *Queries) GetRecord(ctx context.Context, tenantID int64, opts GetRecordO
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	row := q.db.QueryRowContext(ctx, query, queryParams...)
 	var i GetRecordRow
@@ -416,8 +404,7 @@ type ListLabelledRecordsRow struct {
 }
 
 type ListLabelledRecordsOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o ListLabelledRecordsOpts) Name(v string) ListLabelledRecordsOpts {
@@ -440,9 +427,6 @@ func (q *Queries) ListLabelledRecords(ctx context.Context, label string, opts Li
 	}
 	if len(conds) > 0 {
 		query += " WHERE " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -479,8 +463,7 @@ type ListRecentRecordsRow struct {
 }
 
 type ListRecentRecordsOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o ListRecentRecordsOpts) Name(v string) ListRecentRecordsOpts {
@@ -503,9 +486,6 @@ func (q *Queries) ListRecentRecords(ctx context.Context, tenantID int64, opts Li
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY created_at DESC, id DESC\nLIMIT 50"
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
@@ -726,9 +706,8 @@ type ListVisibleRecordsRow struct {
 }
 
 type ListVisibleRecordsOpts struct {
-	name    *string
-	age     *int32
-	orderBy []string
+	name *string
+	age  *int32
 }
 
 func (o ListVisibleRecordsOpts) Name(v string) ListVisibleRecordsOpts {
@@ -762,9 +741,6 @@ func (q *Queries) ListVisibleRecords(ctx context.Context, opts ListVisibleRecord
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -807,9 +783,8 @@ type SearchContactsRow struct {
 }
 
 type SearchContactsOpts struct {
-	name    *string
-	status  *string
-	orderBy []string
+	name   *string
+	status *string
 }
 
 func (o SearchContactsOpts) Name(v string) SearchContactsOpts {
@@ -847,9 +822,6 @@ func (q *Queries) SearchContacts(ctx context.Context, tenantID int64, opts Searc
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {

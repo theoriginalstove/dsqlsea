@@ -254,7 +254,7 @@ func renumberPlaceholders(s string, numbers []int) string {
 
 var (
 	tailPreKeywords  = []string{"GROUP BY", "HAVING", "WINDOW"}
-	tailPostKeywords = []string{"ORDER BY", "LIMIT", "OFFSET", "FETCH", "FOR"}
+	tailPostKeywords = []string{"ORDER BY", "LIMIT", "OFFSET", "FETCH", "FOR", "RETURNING"}
 )
 
 // splitDynamicTail returns what follows the WHERE clause
@@ -545,6 +545,37 @@ func hasStaticTail(sel *ast.SelectStmt) bool {
 	return items(sel.GroupClause) || set(sel.HavingClause) || items(sel.WindowClause) ||
 		items(sel.SortClause) || set(sel.LimitCount) || set(sel.LimitOffset) ||
 		items(sel.LockingClause)
+}
+
+func hasMutationTail(returning *ast.List, limit ast.Node) bool {
+	if returning != nil && len(returning.Items) > 0 {
+		return true
+	}
+	if limit == nil {
+		return false
+	}
+	_, todo := limit.(*ast.TODO)
+	return !todo
+}
+
+func checkDynamicSet(name string, targets *ast.List, params []Parameter, md metadata.Metadata) error {
+	refs := astutils.Search(targets, func(n ast.Node) bool {
+		_, ok := n.(*ast.ParamRef)
+		return ok
+	})
+	for _, item := range refs.Items {
+		num := item.(*ast.ParamRef).Number
+		for _, p := range params {
+			if p.Number != num || p.Column == nil {
+				continue
+			}
+			_, ok := md.DynamicParams[p.Column.Name]
+			if ok {
+				return fmt.Errorf("query %q: @dynamic parameter %q is in the SET list: optional SET columns are not supported", name, p.Column.Name)
+			}
+		}
+	}
+	return nil
 }
 
 func lastKeyword(s, kw string) int {

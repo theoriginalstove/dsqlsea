@@ -30,8 +30,7 @@ type GetRecordAtRow struct {
 }
 
 type GetRecordAtOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o GetRecordAtOpts) Name(v string) GetRecordAtOpts {
@@ -55,9 +54,6 @@ func (q *Queries) GetRecordAt(ctx context.Context, arg GetRecordAtParams, opts G
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY created_at DESC, id DESC\nLIMIT 1"
 	n++
@@ -86,8 +82,7 @@ type ListNamedRecordsRow struct {
 }
 
 type ListNamedRecordsOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o ListNamedRecordsOpts) Name(v string) ListNamedRecordsOpts {
@@ -111,9 +106,6 @@ func (q *Queries) ListNamedRecords(ctx context.Context, n_ int32, opts ListNamed
 	}
 	if len(conds) > 0 {
 		query += " WHERE " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY id"
 	n++
@@ -161,7 +153,6 @@ type ListRecordsCappedRow struct {
 type ListRecordsCappedOpts struct {
 	name    *string
 	maxRows *int32
-	orderBy []string
 }
 
 func (o ListRecordsCappedOpts) Name(v string) ListRecordsCappedOpts {
@@ -189,9 +180,6 @@ func (q *Queries) ListRecordsCapped(ctx context.Context, tenantID int64, opts Li
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY created_at DESC, id DESC"
 	if opts.maxRows != nil {
@@ -245,8 +233,7 @@ type ListRecordsPageRow struct {
 }
 
 type ListRecordsPageOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o ListRecordsPageOpts) Name(v string) ListRecordsPageOpts {
@@ -269,9 +256,6 @@ func (q *Queries) ListRecordsPage(ctx context.Context, arg ListRecordsPageParams
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY created_at DESC, id DESC"
 	n++

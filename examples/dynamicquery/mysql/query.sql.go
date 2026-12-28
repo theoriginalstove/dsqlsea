@@ -47,9 +47,8 @@ type ExcludeContactsRow struct {
 }
 
 type ExcludeContactsOpts struct {
-	name    *string
-	status  *string
-	orderBy []string
+	name   *string
+	status *string
 }
 
 func (o ExcludeContactsOpts) Name(v string) ExcludeContactsOpts {
@@ -94,9 +93,6 @@ func (q *Queries) ExcludeContacts(ctx context.Context, tenantID int64, opts Excl
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
 	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
-	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
@@ -138,8 +134,7 @@ type FilterRecordsRow struct {
 }
 
 type FilterRecordsOpts struct {
-	ids     []int64
-	orderBy []string
+	ids []int64
 }
 
 func (o FilterRecordsOpts) Ids(v []int64) FilterRecordsOpts {
@@ -162,9 +157,6 @@ func (q *Queries) FilterRecords(ctx context.Context, tenantID int64, opts Filter
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
@@ -298,9 +290,8 @@ type SearchContactsRow struct {
 }
 
 type SearchContactsOpts struct {
-	name    *string
-	status  *string
-	orderBy []string
+	name   *string
+	status *string
 }
 
 func (o SearchContactsOpts) Name(v string) SearchContactsOpts {
@@ -336,9 +327,6 @@ func (q *Queries) SearchContacts(ctx context.Context, tenantID int64, opts Searc
 	}
 	if len(conds) > 0 {
 		query += " AND " + strings.Join(conds, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {

@@ -17,7 +17,6 @@ SELECT count(*) AS total FROM records
 
 type CountAllIfOverOpts struct {
 	minTotal *int64
-	orderBy  []string
 }
 
 func (o CountAllIfOverOpts) MinTotal(v int64) CountAllIfOverOpts {
@@ -44,9 +43,6 @@ func (q *Queries) CountAllIfOver(ctx context.Context, db DBTX, opts CountAllIfOv
 	if len(having) > 0 {
 		query += " HAVING " + strings.Join(having, " AND ")
 	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
-	}
 	row := db.QueryRow(ctx, query, queryParams...)
 	var total int64
 	err := row.Scan(&total)
@@ -66,7 +62,6 @@ type CountByStatusRow struct {
 type CountByStatusOpts struct {
 	name     *string
 	minTotal *int64
-	orderBy  []string
 }
 
 func (o CountByStatusOpts) Name(v string) CountByStatusOpts {
@@ -104,9 +99,6 @@ func (q *Queries) CountByStatus(ctx context.Context, db DBTX, tenantID int64, op
 	if len(having) > 0 {
 		query += " HAVING " + strings.Join(having, " AND ")
 	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
-	}
 	rows, err := db.Query(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
@@ -142,8 +134,7 @@ type CountByStatusAtLeastRow struct {
 }
 
 type CountByStatusAtLeastOpts struct {
-	name    *string
-	orderBy []string
+	name *string
 }
 
 func (o CountByStatusAtLeastOpts) Name(v string) CountByStatusAtLeastOpts {
@@ -174,9 +165,6 @@ func (q *Queries) CountByStatusAtLeast(ctx context.Context, db DBTX, arg CountBy
 	queryParams = append(queryParams, arg.MinTotal)
 	if len(having) > 0 {
 		query += " HAVING " + strings.Join(having, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	rows, err := db.Query(ctx, query, queryParams...)
 	if err != nil {
@@ -304,7 +292,6 @@ type ListStatusTotalsRow struct {
 type ListStatusTotalsOpts struct {
 	minTotal   *int64
 	pageOffset *int32
-	orderBy    []string
 }
 
 func (o ListStatusTotalsOpts) MinTotal(v int64) ListStatusTotalsOpts {
@@ -338,9 +325,6 @@ func (q *Queries) ListStatusTotals(ctx context.Context, db DBTX, arg ListStatusT
 	}
 	if len(having) > 0 {
 		query += " HAVING " + strings.Join(having, " AND ")
-	}
-	if len(opts.orderBy) > 0 {
-		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
 	}
 	query += " " + "ORDER BY total DESC, status"
 	n++
