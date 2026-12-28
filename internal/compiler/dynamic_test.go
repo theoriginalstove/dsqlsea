@@ -890,6 +890,193 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 	}
 }
 
+// TestBuildDynamicCodegenSQLWhereStatic covers where the WHERE clause is cut:
+// the choice between " WHERE " and " AND " for the run-time conditions depends
+// on a static condition being kept in Base, not on a static parameter existing.
+func TestBuildDynamicCodegenSQLWhereStatic(t *testing.T) {
+	dyn := func(names ...string) metadata.Metadata {
+		dp := make(map[string]string, len(names))
+		for _, n := range names {
+			dp[n] = ""
+		}
+		return metadata.Metadata{Dynamic: true, DynamicParams: dp}
+	}
+
+	tests := []struct {
+		name         string
+		sql          string
+		params       []Parameter
+		md           metadata.Metadata
+		questionMark bool
+		want         string
+		wantStatic   bool
+	}{
+		{
+			name: "static parameter before the dynamic condition",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"  AND kind = $2",
+			params: []Parameter{param(1, "org"), param(2, "kind")},
+			md:     dyn("kind"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1",
+			wantStatic: true,
+		},
+		{
+			name: "entirely dynamic where",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE kind = $1\n" +
+				"  AND outcome = $2",
+			params:     []Parameter{param(1, "kind"), param(2, "outcome")},
+			md:         dyn("kind", "outcome"),
+			want:       "SELECT id, at FROM ev",
+			wantStatic: false,
+		},
+		{
+			name: "parameterless static condition is kept",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE outcome <> 'skipped'\n" +
+				"  AND kind = $1",
+			params: []Parameter{param(1, "kind")},
+			md:     dyn("kind"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE outcome <> 'skipped'",
+			wantStatic: true,
+		},
+		{
+			name: "parameterless static condition is kept (question marks)",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE outcome <> 'skipped'\n" +
+				"  AND kind = ?",
+			params:       []Parameter{param(1, "kind")},
+			md:           dyn("kind"),
+			questionMark: true,
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE outcome <> 'skipped'",
+			wantStatic: true,
+		},
+		{
+			name: "several parameterless static conditions are kept",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE deleted_at IS NULL\n" +
+				"  AND outcome <> 'skipped'\n" +
+				"  AND kind = $1\n" +
+				"  AND org_id = $2",
+			params: []Parameter{param(1, "kind"), param(2, "org")},
+			md:     dyn("kind", "org"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE deleted_at IS NULL\n" +
+				"  AND outcome <> 'skipped'",
+			wantStatic: true,
+		},
+		{
+			name: "static parameter then parameterless static condition",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"  AND outcome <> 'skipped'\n" +
+				"  AND kind = $2",
+			params: []Parameter{param(1, "org"), param(2, "kind")},
+			md:     dyn("kind"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE org_id = $1\n" +
+				"  AND outcome <> 'skipped'",
+			wantStatic: true,
+		},
+		{
+			name: "parameterless static condition before a dynamic OR group",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE deleted_at IS NULL\n" +
+				"  AND (kind = $1 OR outcome = $2)",
+			params: []Parameter{param(1, "kind"), param(2, "outcome")},
+			md:     dyn("kind", "outcome"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE deleted_at IS NULL",
+			wantStatic: true,
+		},
+		{
+			name: "entirely dynamic OR group",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE (kind = $1 OR outcome = $2)",
+			params:     []Parameter{param(1, "kind"), param(2, "outcome")},
+			md:         dyn("kind", "outcome"),
+			want:       "SELECT id, at FROM ev",
+			wantStatic: false,
+		},
+		{
+			// A static parameter exists, but not in the WHERE. This is also the
+			// shape of UPDATE ... SET x = $1 WHERE kind = $2.
+			name: "select-list parameter with an entirely dynamic where",
+			sql: "SELECT id, $1::text AS label FROM ev\n" +
+				"WHERE kind = $2",
+			params:     []Parameter{param(1, "label"), param(2, "kind")},
+			md:         dyn("kind"),
+			want:       "SELECT id, $1::text AS label FROM ev",
+			wantStatic: false,
+		},
+		{
+			name: "select-list parameter with a parameterless static condition",
+			sql: "SELECT id, $1::text AS label FROM ev\n" +
+				"WHERE outcome <> 'skipped'\n" +
+				"  AND kind = $2",
+			params: []Parameter{param(1, "label"), param(2, "kind")},
+			md:     dyn("kind"),
+			want: "SELECT id, $1::text AS label FROM ev\n" +
+				"WHERE outcome <> 'skipped'",
+			wantStatic: true,
+		},
+		{
+			// The AND belongs to the subquery, before the outer WHERE.
+			name: "an AND before the where does not count",
+			sql: "SELECT id, (SELECT count(*) FROM tag WHERE tag.ev_id = ev.id AND tag.hidden = false) AS tags FROM ev\n" +
+				"WHERE kind = $1",
+			params:     []Parameter{param(1, "kind")},
+			md:         dyn("kind"),
+			want:       "SELECT id, (SELECT count(*) FROM tag WHERE tag.ev_id = ev.id AND tag.hidden = false) AS tags FROM ev",
+			wantStatic: false,
+		},
+		{
+			// The cut is the last AND before the dynamic placeholder, not the
+			// one inside BETWEEN.
+			name: "static BETWEEN before the dynamic condition",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE at BETWEEN $1 AND $2\n" +
+				"  AND kind = $3",
+			params: []Parameter{param(1, "lo"), param(2, "hi"), param(3, "kind")},
+			md:     dyn("kind"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE at BETWEEN $1 AND $2",
+			wantStatic: true,
+		},
+		{
+			name: "parameterless static condition with a tail",
+			sql: "SELECT id, at FROM ev\n" +
+				"WHERE outcome <> 'skipped'\n" +
+				"  AND kind = $1\n" +
+				"ORDER BY at DESC",
+			params: []Parameter{param(1, "kind")},
+			md:     dyn("kind"),
+			want: "SELECT id, at FROM ev\n" +
+				"WHERE outcome <> 'skipped'",
+			wantStatic: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := buildDynamicCodegenSQL(tt.sql, tt.params, tt.md, !tt.questionMark, 0)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.Base != tt.want {
+				t.Errorf("base mismatch\n got: %q\nwant: %q", got.Base, tt.want)
+			}
+			if got.WhereStatic != tt.wantStatic {
+				t.Errorf("WhereStatic = %v, want %v", got.WhereStatic, tt.wantStatic)
+			}
+		})
+	}
+}
+
 func TestNthQuestionMark(t *testing.T) {
 	t.Run("counts unquoted placeholders in order", func(t *testing.T) {
 		sql := "a = ? AND b = ? AND c = ?"
@@ -930,6 +1117,16 @@ func cmpLeaf(col string, paramNum int) *ast.A_Expr {
 		Name:  &ast.List{Items: []ast.Node{&ast.String{Str: "="}}},
 		Lexpr: &ast.ColumnRef{Name: col},
 		Rexpr: &ast.ParamRef{Number: paramNum},
+	}
+}
+
+// constLeaf is a condition with no parameter: col <> 'x'.
+func constLeaf(col string) *ast.A_Expr {
+	return &ast.A_Expr{
+		Kind:  ast.A_Expr_Kind_OP,
+		Name:  &ast.List{Items: []ast.Node{&ast.String{Str: "<>"}}},
+		Lexpr: &ast.ColumnRef{Name: col},
+		Rexpr: &ast.A_Const{Val: &ast.String{Str: "x"}},
 	}
 }
 
@@ -1119,6 +1316,47 @@ func TestBuildDynamicTree(t *testing.T) {
 			where: boolExpr(ast.BoolExprTypeOr,
 				cmpLeaf("tenant_id", 1), cmpLeaf("name", 2)),
 			params:  []Parameter{param(1, "tenant_id"), param(2, "name")},
+			md:      dyn("name"),
+			wantErr: true,
+		},
+		{
+			name: "parameterless static leaf before the dynamic leaves",
+			where: boolExpr(ast.BoolExprTypeAnd,
+				constLeaf("outcome"), cmpLeaf("name", 1), cmpLeaf("age", 2)),
+			params: []Parameter{param(1, "name"), param(2, "age")},
+			md:     dyn("name", "age"),
+			want:   groupNode("AND", leafNode("name"), leafNode("age")),
+		},
+		{
+			name: "static leaf after a dynamic leaf is an error",
+			where: boolExpr(ast.BoolExprTypeAnd,
+				cmpLeaf("name", 1), cmpLeaf("tenant_id", 2)),
+			params:  []Parameter{param(1, "name"), param(2, "tenant_id")},
+			md:      dyn("name"),
+			wantErr: true,
+		},
+		{
+			name: "parameterless static leaf after a dynamic leaf is an error",
+			where: boolExpr(ast.BoolExprTypeAnd,
+				cmpLeaf("tenant_id", 1), cmpLeaf("name", 2), constLeaf("outcome")),
+			params:  []Parameter{param(1, "tenant_id"), param(2, "name")},
+			md:      dyn("name"),
+			wantErr: true,
+		},
+		{
+			name: "static leaf between two dynamic leaves is an error",
+			where: boolExpr(ast.BoolExprTypeAnd,
+				cmpLeaf("name", 1), constLeaf("outcome"), cmpLeaf("age", 2)),
+			params:  []Parameter{param(1, "name"), param(2, "age")},
+			md:      dyn("name", "age"),
+			wantErr: true,
+		},
+		{
+			name: "fully static group after a dynamic leaf is an error",
+			where: boolExpr(ast.BoolExprTypeAnd,
+				cmpLeaf("name", 1),
+				boolExpr(ast.BoolExprTypeOr, constLeaf("outcome"), constLeaf("status"))),
+			params:  []Parameter{param(1, "name")},
 			md:      dyn("name"),
 			wantErr: true,
 		},
