@@ -45,7 +45,7 @@ func (o GetRecordAtOpts) Name(v string) GetRecordAtOpts {
 // argument.
 func (q *Queries) GetRecordAt(ctx context.Context, db DBTX, arg GetRecordAtParams, opts GetRecordAtOpts) (GetRecordAtRow, error) {
 	query := getRecordAt
-	queryParams := []interface{}{arg.TenantID}
+	queryParams := []any{arg.TenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -101,7 +101,7 @@ func (o ListNamedRecordsOpts) Name(v string) ListNamedRecordsOpts {
 // counter, so it is emitted as n_.
 func (q *Queries) ListNamedRecords(ctx context.Context, db DBTX, n_ int32, opts ListNamedRecordsOpts) ([]ListNamedRecordsRow, error) {
 	query := listNamedRecords
-	queryParams := []interface{}{}
+	queryParams := []any{}
 	conds := make([]string, 0, 1)
 	n := 0
 	_ = n
@@ -176,7 +176,7 @@ func (o ListRecordsCappedOpts) MaxRows(v int32) ListRecordsCappedOpts {
 // LIMIT clause is left out when it is unset.
 func (q *Queries) ListRecordsCapped(ctx context.Context, db DBTX, tenantID int64, opts ListRecordsCappedOpts) ([]ListRecordsCappedRow, error) {
 	query := listRecordsCapped
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -253,7 +253,7 @@ func (o ListRecordsPageOpts) Name(v string) ListRecordsPageOpts {
 // size and offset are required arguments, bound after the optional filter.
 func (q *Queries) ListRecordsPage(ctx context.Context, db DBTX, arg ListRecordsPageParams, opts ListRecordsPageOpts) ([]ListRecordsPageRow, error) {
 	query := listRecordsPage
-	queryParams := []interface{}{arg.TenantID}
+	queryParams := []any{arg.TenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -343,7 +343,7 @@ func (o ListRecordsSortedCappedOpts) OrderBy(col ListRecordsSortedCappedOrderByC
 // ORDER BY.
 func (q *Queries) ListRecordsSortedCapped(ctx context.Context, db DBTX, tenantID int64, opts ListRecordsSortedCappedOpts) ([]ListRecordsSortedCappedRow, error) {
 	query := listRecordsSortedCapped
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n

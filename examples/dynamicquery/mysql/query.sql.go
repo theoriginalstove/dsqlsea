@@ -63,7 +63,7 @@ func (o ExcludeContactsOpts) Status(v string) ExcludeContactsOpts {
 }
 func (q *Queries) ExcludeContacts(ctx context.Context, tenantID int64, opts ExcludeContactsOpts) ([]ExcludeContactsRow, error) {
 	query := excludeContacts
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -148,7 +148,7 @@ func (o FilterRecordsOpts) Ids(v []int64) FilterRecordsOpts {
 }
 func (q *Queries) FilterRecords(ctx context.Context, tenantID int64, opts FilterRecordsOpts) ([]FilterRecordsRow, error) {
 	query := filterRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -239,7 +239,7 @@ func (o ListRecordsOpts) OrderBy(col ListRecordsOrderByColumn, desc bool) ListRe
 }
 func (q *Queries) ListRecords(ctx context.Context, tenantID int64, opts ListRecordsOpts) ([]ListRecordsRow, error) {
 	query := listRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -314,7 +314,7 @@ func (o SearchContactsOpts) Status(v string) SearchContactsOpts {
 }
 func (q *Queries) SearchContacts(ctx context.Context, tenantID int64, opts SearchContactsOpts) ([]SearchContactsRow, error) {
 	query := searchContacts
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n

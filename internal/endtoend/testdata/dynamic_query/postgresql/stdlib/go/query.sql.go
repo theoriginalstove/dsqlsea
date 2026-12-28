@@ -52,7 +52,7 @@ func (o CountRecordsByStatusOpts) OrderBy(col CountRecordsByStatusOrderByColumn,
 // caller's ORDER BY, the LIMIT after it.
 func (q *Queries) CountRecordsByStatus(ctx context.Context, tenantID int64, opts CountRecordsByStatusOpts) ([]CountRecordsByStatusRow, error) {
 	query := countRecordsByStatus
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -121,7 +121,7 @@ func (o ExcludeContactsOpts) Status(v string) ExcludeContactsOpts {
 }
 func (q *Queries) ExcludeContacts(ctx context.Context, tenantID int64, opts ExcludeContactsOpts) ([]ExcludeContactsRow, error) {
 	query := excludeContacts
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -211,7 +211,7 @@ func (o GetNewestRecordOpts) Name(v string) GetNewestRecordOpts {
 // exact name.
 func (q *Queries) GetNewestRecord(ctx context.Context, tenantID int64, opts GetNewestRecordOpts) (GetNewestRecordRow, error) {
 	query := getNewestRecord
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -270,7 +270,7 @@ func (o GetRecordOpts) Age(v int32) GetRecordOpts {
 // name and a minimum age. QueryRow yields the first matching row.
 func (q *Queries) GetRecord(ctx context.Context, tenantID int64, opts GetRecordOpts) (GetRecordRow, error) {
 	query := getRecord
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -357,7 +357,7 @@ func (o ListActiveRecordsOpts) OrderBy(col ListActiveRecordsOrderByColumn, desc 
 // narrowed by an exact name and a minimum age, and optionally ordered.
 func (q *Queries) ListActiveRecords(ctx context.Context, arg ListActiveRecordsParams, opts ListActiveRecordsOpts) ([]ListActiveRecordsRow, error) {
 	query := listActiveRecords
-	queryParams := []interface{}{arg.TenantID, arg.Status}
+	queryParams := []any{arg.TenantID, arg.Status}
 	conds := make([]string, 0, 2)
 	n := 2
 	_ = n
@@ -431,7 +431,7 @@ func (o ListRecentRecordsOpts) Name(v string) ListRecentRecordsOpts {
 // an exact name, one page at a time.
 func (q *Queries) ListRecentRecords(ctx context.Context, tenantID int64, opts ListRecentRecordsOpts) ([]ListRecentRecordsRow, error) {
 	query := listRecentRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -520,7 +520,7 @@ func (o ListRecordsOpts) OrderBy(col ListRecordsOrderByColumn, desc bool) ListRe
 }
 func (q *Queries) ListRecords(ctx context.Context, tenantID int64, opts ListRecordsOpts) ([]ListRecordsRow, error) {
 	query := listRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -609,7 +609,7 @@ func (o ListSortedRecordsOpts) OrderBy(col ListSortedRecordsOrderByColumn, desc 
 // ListSortedRecords keeps its static LIMIT after the caller's ORDER BY.
 func (q *Queries) ListSortedRecords(ctx context.Context, tenantID int64, opts ListSortedRecordsOpts) ([]ListSortedRecordsRow, error) {
 	query := listSortedRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -682,7 +682,7 @@ func (o SearchContactsOpts) Status(v string) SearchContactsOpts {
 }
 func (q *Queries) SearchContacts(ctx context.Context, tenantID int64, opts SearchContactsOpts) ([]SearchContactsRow, error) {
 	query := searchContacts
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
