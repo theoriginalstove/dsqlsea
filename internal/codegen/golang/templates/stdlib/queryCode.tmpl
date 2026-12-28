@@ -59,7 +59,7 @@ func (o {{$q.MethodName}}Opts) OrderBy(col {{$q.MethodName}}OrderByColumn, desc 
 {{end -}}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ({{if eq $q.Cmd ":one"}}{{$q.Ret.DefineType}}{{else}}[]{{$q.Ret.DefineType}}{{end}}, error) {
 	query := {{$q.ConstantName}}
-	queryParams := []interface{}{ {{$q.Dynamic.HeadArgs}} }
+	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
 	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
 	n := {{$q.Dynamic.StaticCount}}
 	_ = n
@@ -313,7 +313,7 @@ func (q *Queries) {{.MethodName}}(ctx context.Context, {{ dbarg }} {{.Arg.Pair}}
 {{define "queryCodeStdExec"}}
     {{- if .Arg.HasSqlcSlices }}
         query := {{.ConstantName}}
-        var queryParams []interface{}
+        var queryParams []any
         {{- if .Arg.Struct }}
             {{- $arg := .Arg }}
             {{- range .Arg.Struct.Fields }}

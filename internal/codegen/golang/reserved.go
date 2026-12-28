@@ -72,6 +72,10 @@ func IsReserved(s string) bool {
 		return true
 	case "q":
 		return true
+	// Not a keyword, but generated code uses the predeclared type `any`, so a
+	// package-scope identifier with that name would shadow it.
+	case "any":
+		return true
 	default:
 		return false
 	}

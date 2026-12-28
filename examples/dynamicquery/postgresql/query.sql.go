@@ -65,7 +65,7 @@ func (o ExcludeContactsOpts) Status(v string) ExcludeContactsOpts {
 }
 func (q *Queries) ExcludeContacts(ctx context.Context, tenantID int64, opts ExcludeContactsOpts) ([]ExcludeContactsRow, error) {
 	query := excludeContacts
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -152,7 +152,7 @@ func (o FilterRecordsOpts) Ids(v []int64) FilterRecordsOpts {
 }
 func (q *Queries) FilterRecords(ctx context.Context, tenantID int64, opts FilterRecordsOpts) ([]FilterRecordsRow, error) {
 	query := filterRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -248,7 +248,7 @@ func (o GetRecordOpts) OrderBy(col GetRecordOrderByColumn, desc bool) GetRecordO
 // matching row (order it to make "first" deterministic).
 func (q *Queries) GetRecord(ctx context.Context, tenantID int64, opts GetRecordOpts) (GetRecordRow, error) {
 	query := getRecord
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -321,7 +321,7 @@ func (o GetRecordInOpts) OrderBy(col GetRecordInOrderByColumn, desc bool) GetRec
 // "first" deterministic.
 func (q *Queries) GetRecordIn(ctx context.Context, tenantID int64, opts GetRecordInOpts) (GetRecordInRow, error) {
 	query := getRecordIn
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -407,7 +407,7 @@ func (o ListActiveRecordsOpts) OrderBy(col ListActiveRecordsOrderByColumn, desc 
 // narrowed by an exact name and a minimum age, and optionally ordered.
 func (q *Queries) ListActiveRecords(ctx context.Context, arg ListActiveRecordsParams, opts ListActiveRecordsOpts) ([]ListActiveRecordsRow, error) {
 	query := listActiveRecords
-	queryParams := []interface{}{arg.TenantID, arg.Status}
+	queryParams := []any{arg.TenantID, arg.Status}
 	conds := make([]string, 0, 2)
 	n := 2
 	_ = n
@@ -501,7 +501,7 @@ func (o ListRecordsOpts) OrderBy(col ListRecordsOrderByColumn, desc bool) ListRe
 }
 func (q *Queries) ListRecords(ctx context.Context, tenantID int64, opts ListRecordsOpts) ([]ListRecordsRow, error) {
 	query := listRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -596,7 +596,7 @@ func (o ListRecordsWithProfileOpts) OrderBy(col ListRecordsWithProfileOrderByCol
 // Test dynamic query with single JOIN - optional profile filtering
 func (q *Queries) ListRecordsWithProfile(ctx context.Context, tenantID int64, opts ListRecordsWithProfileOpts) ([]ListRecordsWithProfileRow, error) {
 	query := listRecordsWithProfile
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -695,7 +695,7 @@ func (o ListRecordsWithProfileStaticWhereOpts) OrderBy(col ListRecordsWithProfil
 // Test dynamic query with single JOIN but static WHERE on records table
 func (q *Queries) ListRecordsWithProfileStaticWhere(ctx context.Context, arg ListRecordsWithProfileStaticWhereParams, opts ListRecordsWithProfileStaticWhereOpts) ([]ListRecordsWithProfileStaticWhereRow, error) {
 	query := listRecordsWithProfileStaticWhere
-	queryParams := []interface{}{arg.TenantID, arg.Name}
+	queryParams := []any{arg.TenantID, arg.Name}
 	conds := make([]string, 0, 1)
 	n := 2
 	_ = n
@@ -770,7 +770,7 @@ func (o SearchContactsOpts) Status(v string) SearchContactsOpts {
 }
 func (q *Queries) SearchContacts(ctx context.Context, tenantID int64, opts SearchContactsOpts) ([]SearchContactsRow, error) {
 	query := searchContacts
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -849,7 +849,7 @@ func (o SearchRecordsOpts) Pattern(v string) SearchRecordsOpts {
 }
 func (q *Queries) SearchRecords(ctx context.Context, tenantID int64, opts SearchRecordsOpts) ([]SearchRecordsRow, error) {
 	query := searchRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
