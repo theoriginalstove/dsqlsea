@@ -167,6 +167,10 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 			}
 		}
 	}
+	missing := unmatchedDynamic(anlys.Parameters, md)
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("query %q: @dynamic names %q, but the query has no parameter with that name", name, missing[0])
+	}
 	var dynamicWhere *DynamicNode
 	var wantTail bool
 	havingTerms := 0

@@ -725,3 +725,20 @@ func flattenBool(n ast.Node, op ast.BoolExprType) []ast.Node {
 	}
 	return out
 }
+
+func unmatchedDynamic(params []Parameter, md metadata.Metadata) []string {
+	seen := make(map[string]bool, len(params))
+	for _, p := range params {
+		if p.Column != nil {
+			seen[p.Column.Name] = true
+		}
+	}
+	missing := []string{}
+	for name := range md.DynamicParams {
+		if !seen[name] {
+			missing = append(missing, name)
+		}
+	}
+	slices.Sort(missing)
+	return missing
+}
