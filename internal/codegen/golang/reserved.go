@@ -12,6 +12,8 @@ var dynamicLocals = map[string]bool{
 	"result":      true,
 	"err":         true,
 	"row":         true,
+	"rows":        true,
+	"items":       true,
 }
 
 func escape(s string) string {
