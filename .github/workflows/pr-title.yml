@@ -1,0 +1,16 @@
+# The PR title becomes the commit title on main and decides the next version,
+# so it has to match a category in .github/release-drafter.yml.
+name: pr title
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: pr title
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: release-drafter/release-drafter/check-pr@v8

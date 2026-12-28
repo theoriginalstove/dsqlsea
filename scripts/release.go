@@ -32,7 +32,7 @@ func main() {
 	}
 
 	if *docker {
-		x := "-extldflags \"-static\" -X github.com/theoriginalstove/dsqlsea/internal/cmd.version=" + version
+		x := "-extldflags \"-static\" -X github.com/theoriginalstove/dsqlsea/internal/info.version=" + version
 		args := []string{
 			"build",
 			"-a",

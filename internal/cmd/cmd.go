@@ -75,18 +75,12 @@ func Do(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int 
 	return 0
 }
 
-var version string
-
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print the sqlc version number",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		defer trace.StartRegion(cmd.Context(), "version").End()
-		if version == "" {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s\n", info.Version)
-		} else {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s\n", version)
-		}
+		fmt.Fprintf(cmd.OutOrStdout(), "%s\n", info.Version)
 		return nil
 	},
 }

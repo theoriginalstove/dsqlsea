@@ -1,5 +1,8 @@
 # Changelog
-All notable changes to dsqlsea will be documented in this file.
+Release history for dsqlsea and, below it, for the sqlc releases it was forked from.
+
+Release notes for v0.2.0 and later are on the
+[Releases page](https://github.com/theoriginalstove/dsqlsea/releases).
 
 dsqlsea is a fork of [sqlc](https://github.com/sqlc-dev/sqlc), taken from `main`
 on 2026-06-09, shortly after sqlc's v1.31.1 release.

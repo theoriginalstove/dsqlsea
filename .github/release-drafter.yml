@@ -1,0 +1,50 @@
+# Drafts the next GitHub release from PR titles, which become the squash commit
+# titles on main. Publishing the draft creates the tag; nothing else sets the
+# version.
+#
+# Every allowed PR title type must be listed here: the pr-title workflow rejects
+# titles that match no category.
+name-template: 'v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
+change-title-escapes: '\<*_&@'
+sort-direction: ascending
+categories:
+  # Breaking changes bump the minor version until v1.0.0. Change this to major
+  # after that.
+  - title: 'Breaking changes'
+    semver-increment: minor
+    exclusive: true
+    when:
+      conventional:
+        breaking: true
+  - title: 'Features'
+    semver-increment: minor
+    exclusive: true
+    when:
+      conventional:
+        type: feat
+  - title: 'Dependencies'
+    semver-increment: patch
+    exclusive: true
+    collapse-after: 5
+    when:
+      - conventional:
+          scope: deps
+      - conventional:
+          type: deps
+  - title: 'Fixes'
+    semver-increment: patch
+    exclusive: true
+    when:
+      conventional:
+        type: fix
+  - title: 'Other changes'
+    semver-increment: patch
+    when:
+      conventional:
+        types: [build, chore, ci, docs, perf, refactor, revert, style, test]
+template: |
+  $CHANGES
+
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_TAG
