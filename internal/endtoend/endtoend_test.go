@@ -319,7 +319,7 @@ func TestReplay(t *testing.T) {
 	}
 }
 
-var goldenVersion = regexp.MustCompile(`(?m)(^//   dsqlsea |"sqlc_version": "|"SQLC_VERSION=)v\d+\.\d+\.\d+`)
+var goldenVersion = regexp.MustCompile(`(?m)(^//   dsqlsea |"sqlc_version": "|"SQLC_VERSION=)(?:v\d+\.\d+\.\d+[^\s"]*|\(devel\))`)
 
 func withCurrentVersion(golden string) string {
 	return goldenVersion.ReplaceAllString(golden, "${1}"+info.Version)
