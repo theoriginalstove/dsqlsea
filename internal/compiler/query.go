@@ -57,6 +57,9 @@ type Query struct {
 	DynamicTailParts []DynamicTailPart
 	// DynamicHavingParts are the AND terms of a HAVING clause that holds a parameter
 	DynamicHavingParts []DynamicTailPart
+	// DynamicWhereStatic reports whether the query text ends inside a WHERE clause
+	// so runtime conditions are joined with AND instead of WHERE
+	DynamicWhereStatic bool
 	SQL                string
 	Metadata           metadata.Metadata
 	Columns            []*Column

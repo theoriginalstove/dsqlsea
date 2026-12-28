@@ -312,6 +312,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 			dq := &DynamicQuery{
 				StaticCount:  len(headArgs),
+				WhereStatic:  query.GetDynamicWhereStatic(),
 				HeadArgs:     joinParamExprs(headArgs),
 				QuestionMark: req.Settings.GetEngine() == "mysql" || req.Settings.GetEngine() == "sqlite",
 				TailPre:      query.GetDynamicTailPre(),

@@ -157,20 +157,21 @@ func pluginQueries(r *compiler.Result) []*plugin.Query {
 			text = q.CodegenSQL
 		}
 		out = append(out, &plugin.Query{
-			Name:             q.Metadata.Name,
-			Cmd:              q.Metadata.Cmd,
-			Text:             text,
-			Comments:         q.Metadata.Comments,
-			Columns:          columns,
-			Params:           params,
-			Filename:         q.Metadata.Filename,
-			InsertIntoTable:  iit,
-			DynamicOrderBy:   q.Metadata.DynamicSort,
-			DynamicWhere:     pluginDynamicNode(q.DynamicWhere),
-			DynamicTailPre:   q.DynamicTailPre,
-			DynamicTailPost:  q.DynamicTailPost,
-			DynamicTailParts: pluginDynamicTailParts(q.DynamicTailParts),
+			Name:               q.Metadata.Name,
+			Cmd:                q.Metadata.Cmd,
+			Text:               text,
+			Comments:           q.Metadata.Comments,
+			Columns:            columns,
+			Params:             params,
+			Filename:           q.Metadata.Filename,
+			InsertIntoTable:    iit,
+			DynamicOrderBy:     q.Metadata.DynamicSort,
+			DynamicWhere:       pluginDynamicNode(q.DynamicWhere),
+			DynamicTailPre:     q.DynamicTailPre,
+			DynamicTailPost:    q.DynamicTailPost,
+			DynamicTailParts:   pluginDynamicTailParts(q.DynamicTailParts),
 			DynamicHavingParts: pluginDynamicTailParts(q.DynamicHavingParts),
+			DynamicWhereStatic: q.DynamicWhereStatic,
 		})
 	}
 	return out

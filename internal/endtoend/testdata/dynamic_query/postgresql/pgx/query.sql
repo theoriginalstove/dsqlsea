@@ -96,3 +96,21 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 GROUP BY status
 HAVING count(*) > 1
 LIMIT 10;
+
+-- name: ListVisibleRecords :dynamicmany
+-- ListVisibleRecords never returns archived records. That condition has no
+-- parameter, so it stays in the query text and the optional ones are added
+-- to it with AND.
+-- @dynamic name
+-- @dynamic age
+SELECT id, name, age, created_at FROM records
+WHERE status <> 'archived'
+  AND name = sqlc.arg(name)
+  AND age >= sqlc.arg(age);
+
+-- name: ListLabelledRecords :dynamicmany
+-- ListLabelledRecords has a required parameter in the select list and an
+-- entirely optional WHERE, so the conditions start with WHERE, not AND.
+-- @dynamic name
+SELECT id, name, sqlc.arg(label)::text AS label FROM records
+WHERE name = sqlc.arg(name);

@@ -465,6 +465,64 @@ func (q *Queries) ListActiveRecords(ctx context.Context, db DBTX, arg ListActive
 	return items, nil
 }
 
+const listLabelledRecords = `-- name: ListLabelledRecords :many
+SELECT id, name, $1::text AS label FROM records
+`
+
+type ListLabelledRecordsRow struct {
+	ID    int64
+	Name  string
+	Label string
+}
+
+type ListLabelledRecordsOpts struct {
+	name    *string
+	orderBy []string
+}
+
+func (o ListLabelledRecordsOpts) Name(v string) ListLabelledRecordsOpts {
+	o.name = &v
+	return o
+}
+
+// ListLabelledRecords has a required parameter in the select list and an
+// entirely optional WHERE, so the conditions start with WHERE, not AND.
+func (q *Queries) ListLabelledRecords(ctx context.Context, db DBTX, label string, opts ListLabelledRecordsOpts) ([]ListLabelledRecordsRow, error) {
+	query := listLabelledRecords
+	queryParams := []any{label}
+	conds := make([]string, 0, 1)
+	n := 1
+	_ = n
+	if opts.name != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.name = $%d", n))
+		queryParams = append(queryParams, *opts.name)
+	}
+	if len(conds) > 0 {
+		query += " WHERE " + strings.Join(conds, " AND ")
+	}
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	rows, err := db.Query(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLabelledRecordsRow
+	for rows.Next() {
+		var i ListLabelledRecordsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Label); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentRecords = `-- name: ListRecentRecords :many
 SELECT id, name, age, created_at FROM records
 WHERE tenant_id = $1
@@ -688,6 +746,83 @@ func (q *Queries) ListSortedRecords(ctx context.Context, db DBTX, tenantID int64
 	var items []ListSortedRecordsRow
 	for rows.Next() {
 		var i ListSortedRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Age,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisibleRecords = `-- name: ListVisibleRecords :many
+SELECT id, name, age, created_at FROM records
+WHERE status <> 'archived'
+`
+
+type ListVisibleRecordsRow struct {
+	ID        int64
+	Name      string
+	Age       int32
+	CreatedAt pgtype.Timestamptz
+}
+
+type ListVisibleRecordsOpts struct {
+	name    *string
+	age     *int32
+	orderBy []string
+}
+
+func (o ListVisibleRecordsOpts) Name(v string) ListVisibleRecordsOpts {
+	o.name = &v
+	return o
+}
+
+func (o ListVisibleRecordsOpts) Age(v int32) ListVisibleRecordsOpts {
+	o.age = &v
+	return o
+}
+
+// ListVisibleRecords never returns archived records. That condition has no
+// parameter, so it stays in the query text and the optional ones are added
+// to it with AND.
+func (q *Queries) ListVisibleRecords(ctx context.Context, db DBTX, opts ListVisibleRecordsOpts) ([]ListVisibleRecordsRow, error) {
+	query := listVisibleRecords
+	queryParams := []any{}
+	conds := make([]string, 0, 2)
+	n := 0
+	_ = n
+	if opts.name != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.name = $%d", n))
+		queryParams = append(queryParams, *opts.name)
+	}
+	if opts.age != nil {
+		n++
+		conds = append(conds, fmt.Sprintf("records.age >= $%d", n))
+		queryParams = append(queryParams, *opts.age)
+	}
+	if len(conds) > 0 {
+		query += " AND " + strings.Join(conds, " AND ")
+	}
+	if len(opts.orderBy) > 0 {
+		query += " ORDER BY " + strings.Join(opts.orderBy, ", ")
+	}
+	rows, err := db.Query(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVisibleRecordsRow
+	for rows.Next() {
+		var i ListVisibleRecordsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,

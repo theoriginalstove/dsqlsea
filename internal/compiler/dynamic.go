@@ -21,6 +21,7 @@ var (
 	errHavingSplit         = errors.New("dynamic: could not split the HAVING clause into its 'AND' terms (BETWEEN, or OR mixed with AND, is not supported next to a HAVING parameter)")
 	errHavingSingleParam   = errors.New("dynamic: a HAVING condition takes one parameter")
 	errHavingWindow        = errors.New("dynamic: WINDOW is not supported together with a HAVING parameter")
+	errStaticAfterDynamic  = errors.New("dynamic: a static condition cannot follow a dynamic one: move it before the first @dynamic condition")
 )
 
 const space = " \t\n\r"
@@ -32,6 +33,7 @@ type dynamicSQL struct {
 	TailPost    string
 	TailParts   []DynamicTailPart
 	HavingParts []DynamicTailPart
+	WhereStatic bool
 }
 
 func dynamicOperator(n *ast.A_Expr) (string, bool) {
@@ -148,6 +150,7 @@ func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata
 
 	if idx < 0 {
 		out.Base = renumberPlaceholders(strings.TrimRight(head, space), statics)
+		out.WhereStatic = lastKeyword(head, "WHERE") >= 0
 		return out, nil
 	}
 
@@ -157,13 +160,15 @@ func buildDynamicCodegenSQL(sql string, params []Parameter, md metadata.Metadata
 		}
 	}
 
-	connector := "AND"
-	if len(statics) == 0 {
-		connector = "WHERE"
+	before := head[:idx]
+	where := lastKeyword(before, "WHERE")
+	if where < 0 {
+		return dynamicSQL{}, fmt.Errorf("dynamic: couldn't locate \"WHERE\" before $%d", firstDyn)
 	}
-	cut := lastKeyword(head[:idx], connector)
-	if cut < 0 {
-		return dynamicSQL{}, fmt.Errorf("dynamic: couldn't locate %q before $%d", connector, firstDyn)
+	cut := where
+	if and := lastKeyword(before, "AND"); and > where {
+		cut = and
+		out.WhereStatic = true
 	}
 	out.Base = renumberPlaceholders(strings.TrimRight(head[:cut], space), statics)
 	return out, nil
@@ -591,16 +596,21 @@ func buildDynamicTree(where ast.Node, params []Parameter, md metadata.Metadata) 
 	}
 
 	terms := flattenBool(where, ast.BoolExprTypeAnd)
-
+	seenDynamic := false
 	root := &DynamicNode{Connector: "AND"}
 	for _, term := range terms {
 		node, isDyn, err := classifyDynamic(term, numName, dynNum)
 		if err != nil {
 			return nil, err
 		}
-		if isDyn {
-			root.Children = append(root.Children, node)
+		if !isDyn {
+			if seenDynamic {
+				return nil, errStaticAfterDynamic
+			}
+			continue
 		}
+		seenDynamic = true
+		root.Children = append(root.Children, node)
 	}
 	return root, nil
 }
