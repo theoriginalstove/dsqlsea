@@ -1,4 +1,4 @@
--- name: ListRecords :dynamicmany
+-- name: ListRecords :many
 -- @dynamic name
 -- @dynamic age
 -- @dynamic-sort name, age, created_at
@@ -7,19 +7,19 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
   AND age > sqlc.arg(age);
 
--- name: SearchRecords :dynamicmany
+-- name: SearchRecords :many
 -- @dynamic pattern
 SELECT id, name, age, created_at FROM records
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND name LIKE sqlc.arg(pattern);
 
--- name: FilterRecords :dynamicmany
+-- name: FilterRecords :many
 -- @dynamic ids
 SELECT id, name, age, created_at FROM records
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND id IN (sqlc.slice(ids));
 
--- name: GetRecord :dynamicone
+-- name: GetRecord :one
 -- GetRecord returns a single tenant record, optionally narrowed by an exact
 -- name and a minimum age, and optionally ordered. QueryRow yields the first
 -- matching row (order it to make "first" deterministic).
@@ -31,7 +31,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
   AND age >= sqlc.arg(age);
 
--- name: ListActiveRecords :dynamicmany
+-- name: ListActiveRecords :many
 -- ListActiveRecords returns a tenant's records for a given status, optionally
 -- narrowed by an exact name and a minimum age, and optionally ordered.
 -- @dynamic name
@@ -43,7 +43,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
   AND age >= sqlc.arg(age);
 
--- name: GetRecordIn :dynamicone
+-- name: GetRecordIn :one
 -- GetRecordIn returns the first tenant record whose id is in an optional set,
 -- exercising sqlc.slice IN-expansion on the single-row path. Order it to make
 -- "first" deterministic.
@@ -53,14 +53,14 @@ SELECT id, name, age, created_at FROM records
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND id IN (sqlc.slice(ids));
 
--- name: SearchContacts :dynamicmany
+-- name: SearchContacts :many
 -- @dynamic name
 -- @dynamic status
 SELECT id, name, age, status, created_at FROM records
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND (name = sqlc.arg(name) OR status = sqlc.arg(status));
 
--- name: ExcludeContacts :dynamicmany
+-- name: ExcludeContacts :many
 -- @dynamic name
 -- @dynamic status
 SELECT id, name, age, status, created_at FROM records

@@ -26,27 +26,25 @@ type Metadata struct {
 
 	Filename string
 
-	// Dynamic is set when the query is marked `:dynamic`.
+	// Dynamic is set when the query contains @dynamic or @dynamic-sort annotations.
 	Dynamic bool
 	// DynamicParams is the set of sqlc.arg names marked `@dynamic`
 	DynamicParams map[string]string
-	// DynamicSort is the whitelist of columns allowed in a dynamic ORDR BY clause.
+	// DynamicSort is the whitelist of columns allowed in a dynamic ORDER BY clause.
 	DynamicSort []string
 }
 
 const (
-	CmdExec        = ":exec"
-	CmdExecResult  = ":execresult"
-	CmdExecRows    = ":execrows"
-	CmdExecLastId  = ":execlastid"
-	CmdMany        = ":many"
-	CmdOne         = ":one"
-	CmdCopyFrom    = ":copyfrom"
-	CmdBatchExec   = ":batchexec"
-	CmdBatchMany   = ":batchmany"
-	CmdBatchOne    = ":batchone"
-	CmdDynamicOne  = ":dynamicone"
-	CmdDynamicMany = ":dynamicmany"
+	CmdExec       = ":exec"
+	CmdExecResult = ":execresult"
+	CmdExecRows   = ":execrows"
+	CmdExecLastId = ":execlastid"
+	CmdMany       = ":many"
+	CmdOne        = ":one"
+	CmdCopyFrom   = ":copyfrom"
+	CmdBatchExec  = ":batchexec"
+	CmdBatchMany  = ":batchmany"
+	CmdBatchOne   = ":batchone"
 )
 
 // A query name must be a valid Go identifier
@@ -68,7 +66,7 @@ func validateQueryName(name string) error {
 	return nil
 }
 
-func ParseQueryNameAndType(t string, commentStyle CommentSyntax) (string, string, bool, error) {
+func ParseQueryNameAndType(t string, commentStyle CommentSyntax) (string, string, error) {
 	for line := range strings.SplitSeq(t, "\n") {
 		var prefix string
 		if strings.HasPrefix(line, "--") {
@@ -100,7 +98,7 @@ func ParseQueryNameAndType(t string, commentStyle CommentSyntax) (string, string
 			continue
 		}
 		if !strings.HasPrefix(rest, " name: ") {
-			return "", "", false, fmt.Errorf("invalid metadata: %s", line)
+			return "", "", fmt.Errorf("invalid metadata: %s", line)
 		}
 
 		part := strings.Split(strings.TrimSpace(line), " ")
@@ -108,31 +106,24 @@ func ParseQueryNameAndType(t string, commentStyle CommentSyntax) (string, string
 			part = part[:len(part)-1] // removes the trailing "*/" element
 		}
 		if len(part) == 3 {
-			return "", "", false, fmt.Errorf("missing query type [':one', ':many', ':exec', ':execrows', ':execlastid', ':execresult', ':copyfrom', 'batchexec', 'batchmany', 'batchone']: %s", line)
+			return "", "", fmt.Errorf("missing query type [':one', ':many', ':exec', ':execrows', ':execlastid', ':execresult', ':copyfrom', 'batchexec', 'batchmany', 'batchone']: %s", line)
 		}
 		if len(part) != 4 {
-			return "", "", false, fmt.Errorf("invalid query comment: %s", line)
+			return "", "", fmt.Errorf("invalid query comment: %s", line)
 		}
 		queryName := part[2]
 		queryType := strings.TrimSpace(part[3])
-		var dynamic bool
 		switch queryType {
 		case CmdOne, CmdMany, CmdExec, CmdExecResult, CmdExecRows, CmdExecLastId, CmdCopyFrom, CmdBatchExec, CmdBatchMany, CmdBatchOne:
-		case CmdDynamicOne:
-			dynamic = true
-			queryType = CmdOne
-		case CmdDynamicMany:
-			dynamic = true
-			queryType = CmdMany
 		default:
-			return "", "", false, fmt.Errorf("invalid query type: %s", queryType)
+			return "", "", fmt.Errorf("invalid query type: %s", queryType)
 		}
 		if err := validateQueryName(queryName); err != nil {
-			return "", "", false, err
+			return "", "", err
 		}
-		return queryName, queryType, dynamic, nil
+		return queryName, queryType, nil
 	}
-	return "", "", false, nil
+	return "", "", nil
 }
 
 // ParseCommentFlags processes the comments provided with queries to determine the metadata params, flags and rules to skip.
@@ -180,18 +171,25 @@ func ParseCommentFlags(comments []string) (map[string]string, map[string]bool, m
 		case constants.QueryFlagDynamic:
 			s.Scan()
 			name := s.Text()
-			if name != "" {
-				dynamicParams[name] = ""
+			if name == "" {
+				return params, flags, ruleSkiplist, dynamicParams, dynamicSort, fmt.Errorf("%s needs a parameter name", token)
 			}
+			dynamicParams[name] = ""
 		case constants.QueryFlagDynamicSort:
+			before := len(dynamicSort)
 			for s.Scan() {
 				col := strings.TrimSuffix(s.Text(), ",")
 				if col != "" {
 					dynamicSort = append(dynamicSort, col)
 				}
 			}
-
+			if len(dynamicSort) == before {
+				return params, flags, ruleSkiplist, dynamicParams, dynamicSort, fmt.Errorf("%s needs at least one column", token)
+			}
 		default:
+			if strings.HasPrefix(token, constants.QueryFlagDynamic) {
+				return params, flags, ruleSkiplist, dynamicParams, dynamicSort, fmt.Errorf("unknown annotation %q: expected @dynamic or @dynamic-sort", token)
+			}
 			flags[token] = true
 		}
 

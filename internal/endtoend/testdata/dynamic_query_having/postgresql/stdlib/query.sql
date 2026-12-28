@@ -1,4 +1,4 @@
--- name: CountByStatus :dynamicmany
+-- name: CountByStatus :many
 -- @dynamic name
 -- @dynamic min_total
 -- An optional HAVING condition next to an optional WHERE condition.
@@ -8,7 +8,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 GROUP BY status
 HAVING count(*) > sqlc.arg(min_total)::bigint;
 
--- name: CountByStatusAtLeast :dynamicmany
+-- name: CountByStatusAtLeast :many
 -- @dynamic name
 -- A required HAVING parameter is a function argument, bound after the
 -- optional WHERE conditions.
@@ -18,7 +18,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 GROUP BY status
 HAVING count(*) >= sqlc.arg(min_total)::bigint;
 
--- name: ListStatusTotals :dynamicmany
+-- name: ListStatusTotals :many
 -- @dynamic min_total
 -- @dynamic page_offset
 -- A condition without a parameter stays in the HAVING clause. The LIMIT and
@@ -31,7 +31,7 @@ HAVING max(age) < 150
 ORDER BY total DESC, status
 LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset);
 
--- name: ListStatusRanges :dynamicmany
+-- name: ListStatusRanges :many
 -- @dynamic min_total
 -- @dynamic max_age
 -- @dynamic-sort status
@@ -42,7 +42,7 @@ GROUP BY status
 HAVING count(*) > sqlc.arg(min_total)::bigint
    AND max(age) <= sqlc.arg(max_age)::int;
 
--- name: CountAllIfOver :dynamicone
+-- name: CountAllIfOver :one
 -- @dynamic min_total
 -- No WHERE and no GROUP BY: HAVING is the only clause after FROM.
 SELECT count(*) AS total FROM records
