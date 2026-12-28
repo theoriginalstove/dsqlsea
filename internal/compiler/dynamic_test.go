@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,6 +94,14 @@ func TestDynamicOperator(t *testing.T) {
 
 func param(number int, name string) Parameter {
 	return Parameter{Number: number, Column: &Column{Name: name}}
+}
+
+func dyn(names ...string) metadata.Metadata {
+	dp := make(map[string]string, len(names))
+	for _, n := range names {
+		dp[n] = ""
+	}
+	return metadata.Metadata{Dynamic: true, DynamicParams: dp}
 }
 
 func TestBuildDynamicCodegenSQL(t *testing.T) {
@@ -891,14 +900,6 @@ func TestBuildDynamicCodegenSQL(t *testing.T) {
 }
 
 func TestBuildDynamicCodegenSQLWhereStatic(t *testing.T) {
-	dyn := func(names ...string) metadata.Metadata {
-		dp := make(map[string]string, len(names))
-		for _, n := range names {
-			dp[n] = ""
-		}
-		return metadata.Metadata{Dynamic: true, DynamicParams: dp}
-	}
-
 	tests := []struct {
 		name         string
 		sql          string
@@ -1075,14 +1076,6 @@ func TestBuildDynamicCodegenSQLWhereStatic(t *testing.T) {
 }
 
 func TestBuildDynamicCodegenSQLMutations(t *testing.T) {
-	dyn := func(names ...string) metadata.Metadata {
-		dp := make(map[string]string, len(names))
-		for _, n := range names {
-			dp[n] = ""
-		}
-		return metadata.Metadata{Dynamic: true, DynamicParams: dp}
-	}
-
 	tests := []struct {
 		name         string
 		sql          string
@@ -1343,14 +1336,6 @@ func assertTree(t *testing.T, got, want *DynamicNode) {
 }
 
 func TestBuildDynamicTree(t *testing.T) {
-	dyn := func(names ...string) metadata.Metadata {
-		dp := make(map[string]string, len(names))
-		for _, n := range names {
-			dp[n] = ""
-		}
-		return metadata.Metadata{Dynamic: true, DynamicParams: dp}
-	}
-
 	tests := []struct {
 		name    string
 		where   ast.Node
@@ -1940,6 +1925,69 @@ func TestSplitHaving(t *testing.T) {
 			}
 			if diff := cmp.Diff(tt.wantParts, parts); diff != "" {
 				t.Errorf("having parts mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestUnmatchedDynamic(t *testing.T) {
+	tests := []struct {
+		name   string
+		params []Parameter
+		md     metadata.Metadata
+		want   []string
+	}{
+		{
+			name:   "no_annotations",
+			params: []Parameter{param(1, "tenant_id")},
+			md:     metadata.Metadata{},
+		},
+		{
+			name:   "all_matched",
+			params: []Parameter{param(1, "tenant_id"), param(2, "name"), param(3, "age")},
+			md:     dyn("name", "age"),
+		},
+		{
+			name:   "no_parameters_at_all",
+			params: nil,
+			md:     dyn("name"),
+			want:   []string{"name"},
+		},
+		{
+			name:   "typo_leaves_annotation_unmatched",
+			params: []Parameter{param(1, "tenant_id"), param(2, "name")},
+			md:     dyn("nmae"),
+			want:   []string{"nmae"},
+		},
+		{
+			name:   "one_matched_one_not",
+			params: []Parameter{param(1, "tenant_id"), param(2, "name")},
+			md:     dyn("name", "status"),
+			want:   []string{"status"},
+		},
+		{
+			name:   "several_unmatched_are_sorted",
+			params: []Parameter{param(1, "tenant_id")},
+			md:     dyn("status", "age", "name"),
+			want:   []string{"age", "name", "status"},
+		},
+		{
+			name:   "parameter_without_column_is_skipped",
+			params: []Parameter{{Number: 1}, param(2, "name")},
+			md:     dyn("name"),
+		},
+		{
+			name:   "sort_only_query_has_nothing_to_match",
+			params: []Parameter{param(1, "tenant_id")},
+			md:     metadata.Metadata{Dynamic: true, DynamicSort: []string{"name"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := unmatchedDynamic(tt.params, tt.md)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("unmatchedDynamic() = %v, want %v", got, tt.want)
 			}
 		})
 	}
