@@ -96,9 +96,9 @@ import (
 )
 
 type DBTX interface {
-	Exec(context.Context, string, ...interface{}) (pgconn.CommandTag, error)
-	Query(context.Context, string, ...interface{}) (pgx.Rows, error)
-	QueryRow(context.Context, string, ...interface{}) pgx.Row
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
 func New(db DBTX) *Queries {
@@ -171,7 +171,7 @@ func (o ListRecordsOpts) OrderBy(col ListRecordsOrderByColumn, desc bool) ListRe
 
 func (q *Queries) ListRecords(ctx context.Context, tenantID int64, opts ListRecordsOpts) ([]ListRecordsRow, error) {
 	query := listRecords
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n

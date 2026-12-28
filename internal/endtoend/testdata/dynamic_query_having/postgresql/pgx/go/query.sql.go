@@ -28,7 +28,7 @@ func (o CountAllIfOverOpts) MinTotal(v int64) CountAllIfOverOpts {
 // No WHERE and no GROUP BY: HAVING is the only clause after FROM.
 func (q *Queries) CountAllIfOver(ctx context.Context, db DBTX, opts CountAllIfOverOpts) (int64, error) {
 	query := countAllIfOver
-	queryParams := []interface{}{}
+	queryParams := []any{}
 	conds := make([]string, 0, 1)
 	n := 0
 	_ = n
@@ -82,7 +82,7 @@ func (o CountByStatusOpts) MinTotal(v int64) CountByStatusOpts {
 // An optional HAVING condition next to an optional WHERE condition.
 func (q *Queries) CountByStatus(ctx context.Context, db DBTX, tenantID int64, opts CountByStatusOpts) ([]CountByStatusRow, error) {
 	query := countByStatus
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -155,7 +155,7 @@ func (o CountByStatusAtLeastOpts) Name(v string) CountByStatusAtLeastOpts {
 // optional WHERE conditions.
 func (q *Queries) CountByStatusAtLeast(ctx context.Context, db DBTX, arg CountByStatusAtLeastParams, opts CountByStatusAtLeastOpts) ([]CountByStatusAtLeastRow, error) {
 	query := countByStatusAtLeast
-	queryParams := []interface{}{arg.TenantID}
+	queryParams := []any{arg.TenantID}
 	conds := make([]string, 0, 1)
 	n := 1
 	_ = n
@@ -242,7 +242,7 @@ func (o ListStatusRangesOpts) OrderBy(col ListStatusRangesOrderByColumn, desc bo
 // Two optional conditions; the run-time ORDER BY comes after HAVING.
 func (q *Queries) ListStatusRanges(ctx context.Context, db DBTX, tenantID int64, opts ListStatusRangesOpts) ([]ListStatusRangesRow, error) {
 	query := listStatusRanges
-	queryParams := []interface{}{tenantID}
+	queryParams := []any{tenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n
@@ -321,7 +321,7 @@ func (o ListStatusTotalsOpts) PageOffset(v int32) ListStatusTotalsOpts {
 // OFFSET parameters are numbered after the HAVING one.
 func (q *Queries) ListStatusTotals(ctx context.Context, db DBTX, arg ListStatusTotalsParams, opts ListStatusTotalsOpts) ([]ListStatusTotalsRow, error) {
 	query := listStatusTotals
-	queryParams := []interface{}{arg.TenantID}
+	queryParams := []any{arg.TenantID}
 	conds := make([]string, 0, 2)
 	n := 1
 	_ = n

@@ -72,7 +72,7 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ({{$q.Ret.DefineType}}, error) {
 {{- end}}
 	query := {{$q.ConstantName}}
-	queryParams := []interface{}{ {{$q.Dynamic.HeadArgs}} }
+	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
 	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
 	n := {{$q.Dynamic.StaticCount}}
 	_ = n
@@ -208,7 +208,7 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ([]{{$q.Ret.DefineType}}, error) {
 {{- end}}
 	query := {{$q.ConstantName}}
-	queryParams := []interface{}{ {{$q.Dynamic.HeadArgs}} }
+	queryParams := []any{ {{$q.Dynamic.HeadArgs}} }
 	conds := make([]string, 0, {{len $q.Dynamic.Opts}})
 	n := {{$q.Dynamic.StaticCount}}
 	_ = n
