@@ -4,7 +4,7 @@ on:
 jobs:
   gen:
     name: sqlc-pg-gen
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     services:
       postgres:
         image: postgres:15.20-alpine
