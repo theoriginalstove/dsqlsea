@@ -224,6 +224,7 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 		DynamicTailParts:   codegenSQL.TailParts,
 		DynamicHavingParts: codegenSQL.HavingParts,
 		DynamicWhere:       dynamicWhere,
+		DynamicWhereStatic: codegenSQL.WhereStatic,
 		InsertIntoTable:    anlys.Table,
 	}, nil
 }

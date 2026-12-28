@@ -129,6 +129,7 @@ message Query {
   // Clauses from the first parameterised LIMIT or OFFSET
   repeated DynamicTailPart dynamic_tail_parts = 13;
   repeated DynamicTailPart dynamic_having_parts = 14;
+  bool dynamic_where_static = 15;
 }
 
 message DynamicTailPart {

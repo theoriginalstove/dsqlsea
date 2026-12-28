@@ -103,7 +103,7 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	{{- end}}
 {{- end}}
 	if len(conds) > 0 {
-		query += " {{if gt $q.Dynamic.StaticCount 0}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
+		query += " {{if $q.Dynamic.WhereStatic}}AND{{else}}WHERE{{end}} " + strings.Join(conds, " AND ")
 	}
 	{{- if $q.Dynamic.TailPre}}
 	query += " " + {{printf "%q" $q.Dynamic.TailPre}}
