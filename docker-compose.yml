@@ -11,7 +11,7 @@ services:
       MYSQL_ROOT_HOST: '%'
 
   postgresql:
-    image: "postgres:16"
+    image: "postgres:19"
     ports:
       - "5432:5432"
     restart: always
