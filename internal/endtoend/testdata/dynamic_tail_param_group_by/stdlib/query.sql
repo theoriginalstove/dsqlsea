@@ -1,4 +1,4 @@
--- name: CountBad :dynamicmany
+-- name: CountBad :many
 -- @dynamic name
 -- After WHERE, a parameter is only supported in HAVING, LIMIT and OFFSET. One
 -- in GROUP BY has no clause-level text to bind it with, so generation must

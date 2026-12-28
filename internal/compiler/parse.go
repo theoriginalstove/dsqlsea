@@ -45,7 +45,7 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 		return nil, errors.New("missing semicolon at end of file")
 	}
 
-	name, cmd, dynamic, err := metadata.ParseQueryNameAndType(rawSQL, metadata.CommentSyntax(c.parser.CommentSyntax()))
+	name, cmd, err := metadata.ParseQueryNameAndType(rawSQL, metadata.CommentSyntax(c.parser.CommentSyntax()))
 	if err != nil {
 		return nil, err
 	}
@@ -59,9 +59,8 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	}
 
 	md := metadata.Metadata{
-		Name:    name,
-		Cmd:     cmd,
-		Dynamic: dynamic,
+		Name: name,
+		Cmd:  cmd,
 	}
 
 	// TODO eventually can use this for name and type/cmd parsing too
@@ -74,6 +73,7 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	if err != nil {
 		return nil, err
 	}
+	md.Dynamic = len(md.DynamicParams) > 0 || len(md.DynamicSort) > 0
 
 	var anlys *analysis
 	if c.databaseOnlyMode && c.expander != nil {
@@ -171,6 +171,9 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	var wantTail bool
 	havingTerms := 0
 	if md.Dynamic {
+		if md.Cmd != metadata.CmdOne && md.Cmd != metadata.CmdMany {
+			return nil, fmt.Errorf("query %q: @dynamic and @dynamic-sort are only supported on :one and :many queries, not %s", name, md.Cmd)
+		}
 		sel, ok := raw.Stmt.(*ast.SelectStmt)
 		if !ok {
 			return nil, fmt.Errorf("dynamic query %q must be a SELECT", name)

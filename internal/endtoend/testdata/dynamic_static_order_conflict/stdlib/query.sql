@@ -1,4 +1,4 @@
--- name: ListBad :dynamicmany
+-- name: ListBad :many
 -- @dynamic name
 -- @dynamic-sort name, created_at
 -- A static ORDER BY and @dynamic-sort would both write the ORDER BY clause, so

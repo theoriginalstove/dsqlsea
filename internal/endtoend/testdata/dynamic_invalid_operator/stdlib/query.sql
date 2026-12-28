@@ -1,4 +1,4 @@
--- name: SearchBad :dynamicmany
+-- name: SearchBad :many
 -- @dynamic pattern
 -- The `~` (POSIX regex) operator has no dynamic mapping, so the operator can't
 -- be inferred and codegen must fail loudly rather than emit malformed SQL.

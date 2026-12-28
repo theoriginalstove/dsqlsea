@@ -1,4 +1,4 @@
--- name: CountBetween :dynamicmany
+-- name: CountBetween :many
 -- @dynamic lo
 -- @dynamic hi
 -- A HAVING condition takes one parameter, and the clause is split at its

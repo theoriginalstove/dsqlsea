@@ -1,4 +1,4 @@
--- name: ListRecords :dynamicmany
+-- name: ListRecords :many
 -- @dynamic name
 -- A condition after the first @dynamic one would be cut from the query text,
 -- so generation must fail.

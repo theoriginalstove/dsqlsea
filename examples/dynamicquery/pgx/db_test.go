@@ -45,7 +45,7 @@ func TestDynamicPgx(t *testing.T) {
 
 	q := New(db)
 
-	// :dynamicmany through the native pgx driver.
+	// A dynamic :many query through the native pgx driver.
 	t.Run("many_filter_and_order", func(t *testing.T) {
 		// ListRecords: @dynamic age gt -> age > 25 over tenant 1 -> alice(30), carol(40);
 		// ORDER BY age DESC -> carol, alice.
@@ -58,7 +58,7 @@ func TestDynamicPgx(t *testing.T) {
 		}
 	})
 
-	// :dynamicone through the native pgx driver.
+	// A dynamic :one query through the native pgx driver.
 	t.Run("one_name_eq", func(t *testing.T) {
 		got, err := q.GetRecord(ctx, 1, GetRecordOpts{}.Name("alice"))
 		if err != nil {
@@ -86,7 +86,7 @@ func TestDynamicPgx(t *testing.T) {
 		}
 	})
 
-	// IN-expansion on the :dynamicone path through the native pgx driver.
+	// IN-expansion on a dynamic :one query through the native pgx driver.
 	t.Run("in_on_single_row_returns_lowest_id", func(t *testing.T) {
 		got, err := q.GetRecordIn(ctx, 1, GetRecordInOpts{}.
 			Ids([]int64{ids["carol"], ids["alice"]}).

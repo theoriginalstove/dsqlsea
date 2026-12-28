@@ -1,7 +1,9 @@
 package metadata
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -85,7 +87,7 @@ func TestParseQueryNameAndType(t *testing.T) {
 		"-- name:CreateFoo",
 		`--name:CreateFoo :two`,
 	} {
-		if _, _, _, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true}); err == nil {
+		if _, _, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true}); err == nil {
 			t.Errorf("expected invalid metadata: %q", query)
 		}
 	}
@@ -95,7 +97,7 @@ func TestParseQueryNameAndType(t *testing.T) {
 		`-- name comment`,
 		`--name comment`,
 	} {
-		if _, _, _, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true}); err != nil {
+		if _, _, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true}); err != nil {
 			t.Errorf("expected valid comment: %q", query)
 		}
 	}
@@ -105,7 +107,7 @@ func TestParseQueryNameAndType(t *testing.T) {
 		`# name: CreateFoo :one`:     {Hash: true},
 		`/* name: CreateFoo :one */`: {SlashStar: true},
 	} {
-		queryName, queryCmd, dynamic, err := ParseQueryNameAndType(query, cs)
+		queryName, queryCmd, err := ParseQueryNameAndType(query, cs)
 		if err != nil {
 			t.Errorf("expected valid metadata: %q", query)
 		}
@@ -115,30 +117,6 @@ func TestParseQueryNameAndType(t *testing.T) {
 		if queryCmd != CmdOne {
 			t.Errorf("incorrect queryCmd parsed: (%q) %q", queryCmd, query)
 		}
-		if dynamic {
-			t.Errorf("incorrectly determined as dynimc query: (%v) %q", dynamic, query)
-		}
-	}
-
-	for query, want := range map[string]struct {
-		cmd string
-	}{
-		`-- name: ListFoos :dynamicmany`: {cmd: CmdMany},
-		`-- name: GetFoo :dynamicone`:    {cmd: CmdOne},
-	} {
-		queryName, queryCmd, dynamic, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true})
-		if err != nil {
-			t.Errorf("expected valid metadata: %q", query)
-		}
-		if queryCmd != want.cmd {
-			t.Errorf("incorrect queryCmd parsed: got %q, want %q for %q", queryCmd, want.cmd, query)
-		}
-		if !dynamic {
-			t.Errorf("expected dynamic query: %q", query)
-		}
-		if err := validateQueryName(queryName); err != nil {
-			t.Errorf("unexpected invalid query name %q: %v", queryName, err)
-		}
 	}
 
 	// a base command followed by a stray token is still rejected as an invalid modifier
@@ -146,7 +124,7 @@ func TestParseQueryNameAndType(t *testing.T) {
 		`-- name: ListFoos :many :dynamic`,
 		`-- name: ListFoos :one :many`,
 	} {
-		if _, _, _, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true}); err == nil {
+		if _, _, err := ParseQueryNameAndType(query, CommentSyntax{Dash: true}); err == nil {
 			t.Errorf("expected invalid metadata: %q", query)
 		}
 	}
@@ -277,5 +255,85 @@ func TestParseQueryRuleSkiplist(t *testing.T) {
 		if _, ok := ruleSkiplist["update-without-where"]; ok {
 			t.Errorf("unexpected rule found in skiplist")
 		}
+	}
+}
+
+func TestParseDynamicFlags(t *testing.T) {
+	tests := []struct {
+		name       string
+		comments   []string
+		wantParams []string
+		wantSort   []string
+		wantErr    bool
+	}{
+		{
+			name:     "no dynamic annotations",
+			comments: []string{" name: ListFoos :many", " ListFoos lists foos."},
+		},
+		{
+			name:       "@dynamic names a parameter",
+			comments:   []string{" name: ListFoos :many", " @dynamic name", " @dynamic age"},
+			wantParams: []string{"age", "name"},
+		},
+		{
+			name:     "@dynamic-sort lists columns",
+			comments: []string{" name: ListFoos :many", " @dynamic-sort name, age, created_at"},
+			wantSort: []string{"name", "age", "created_at"},
+		},
+		{
+			name:       "both annotations",
+			comments:   []string{" name: ListFoos :many", " @dynamic name", " @dynamic-sort name"},
+			wantParams: []string{"name"},
+			wantSort:   []string{"name"},
+		},
+		{
+			// Without a name the query would silently stay static.
+			name:     "bare @dynamic is an error",
+			comments: []string{" name: ListFoos :many", " @dynamic"},
+			wantErr:  true,
+		},
+		{
+			name:     "bare @dynamic-sort is an error",
+			comments: []string{" name: ListFoos :many", " @dynamic-sort"},
+			wantErr:  true,
+		},
+		{
+			name:     "unknown @dynamic annotation is an error",
+			comments: []string{" name: ListFoos :many", " @dynamic-sorted name"},
+			wantErr:  true,
+		},
+		{
+			name:     "@dynamicsort is an error",
+			comments: []string{" name: ListFoos :many", " @dynamicsort name"},
+			wantErr:  true,
+		},
+		{
+			// The guard only knows the @dynamic prefix: any other unknown
+			// annotation is still a plain flag.
+			name:     "a misspelt prefix is a plain flag",
+			comments: []string{" name: ListFoos :many", " @dynamc name"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, _, params, sort, err := ParseCommentFlags(tt.comments)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected an error, got params %v sort %v", params, sort)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			got := slices.Sorted(maps.Keys(params))
+			if !slices.Equal(got, tt.wantParams) {
+				t.Errorf("dynamic params = %v, want %v", got, tt.wantParams)
+			}
+			if !slices.Equal(sort, tt.wantSort) {
+				t.Errorf("dynamic sort = %v, want %v", sort, tt.wantSort)
+			}
+		})
 	}
 }

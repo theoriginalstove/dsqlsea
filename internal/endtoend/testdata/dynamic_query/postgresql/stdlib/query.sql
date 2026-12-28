@@ -1,4 +1,4 @@
--- name: ListRecords :dynamicmany
+-- name: ListRecords :many
 -- @dynamic name
 -- @dynamic age
 -- @dynamic-sort name, age, created_at
@@ -7,7 +7,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
   AND age > sqlc.arg(age);
 
--- name: ListActiveRecords :dynamicmany
+-- name: ListActiveRecords :many
 -- ListActiveRecords returns a tenant's records for a given status, optionally
 -- narrowed by an exact name and a minimum age, and optionally ordered.
 -- @dynamic name
@@ -19,7 +19,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
   AND age >= sqlc.arg(age);
 
--- name: GetRecord :dynamicone
+-- name: GetRecord :one
 -- GetRecord returns a single tenant record, optionally narrowed by an exact
 -- name and a minimum age. QueryRow yields the first matching row.
 -- @dynamic name
@@ -29,21 +29,21 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
   AND age >= sqlc.arg(age);
 
--- name: SearchContacts :dynamicmany
+-- name: SearchContacts :many
 -- @dynamic name
 -- @dynamic status
 SELECT id, name, age, status, created_at FROM records
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND (name = sqlc.arg(name) OR status = sqlc.arg(status));
 
--- name: ExcludeContacts :dynamicmany
+-- name: ExcludeContacts :many
 -- @dynamic name
 -- @dynamic status
 SELECT id, name, age, status, created_at FROM records
 WHERE tenant_id = sqlc.arg(tenant_id)
   AND NOT (name = sqlc.arg(name) OR status = sqlc.arg(status));
 
--- name: ListRecentRecords :dynamicmany
+-- name: ListRecentRecords :many
 -- ListRecentRecords returns a tenant's newest records, optionally narrowed by
 -- an exact name, one page at a time.
 -- @dynamic name
@@ -53,7 +53,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 ORDER BY created_at DESC, id DESC
 LIMIT 50;
 
--- name: ListSortedRecords :dynamicmany
+-- name: ListSortedRecords :many
 -- ListSortedRecords keeps its static LIMIT after the caller's ORDER BY.
 -- @dynamic name
 -- @dynamic-sort name, age, created_at
@@ -62,7 +62,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND name = sqlc.arg(name)
 LIMIT 50;
 
--- name: GetNewestRecord :dynamicone
+-- name: GetNewestRecord :one
 -- GetNewestRecord returns a tenant's newest record, optionally narrowed by an
 -- exact name.
 -- @dynamic name
@@ -72,7 +72,7 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
--- name: CountRecordsByStatus :dynamicmany
+-- name: CountRecordsByStatus :many
 -- CountRecordsByStatus counts a tenant's records per status, optionally only
 -- those at or above a minimum age. The GROUP BY and HAVING go before the
 -- caller's ORDER BY, the LIMIT after it.
@@ -85,7 +85,7 @@ GROUP BY status
 HAVING count(*) > 1
 LIMIT 10;
 
--- name: ListVisibleRecords :dynamicmany
+-- name: ListVisibleRecords :many
 -- ListVisibleRecords never returns archived records. That condition has no
 -- parameter, so it stays in the query text and the optional ones are added
 -- to it with AND.
@@ -96,7 +96,7 @@ WHERE status <> 'archived'
   AND name = sqlc.arg(name)
   AND age >= sqlc.arg(age);
 
--- name: ListLabelledRecords :dynamicmany
+-- name: ListLabelledRecords :many
 -- ListLabelledRecords has a required parameter in the select list and an
 -- entirely optional WHERE, so the conditions start with WHERE, not AND.
 -- @dynamic name
