@@ -38,7 +38,7 @@
           "column": "foo.balance",
           "nullable": true,
           "go_type": {
-            "import": "github.com/volatiletech/null/v8",
+            "import": "github.com/aarondl/null/v9",
             "type": "Float32"
           }
         },
