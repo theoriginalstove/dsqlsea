@@ -18,7 +18,7 @@ require (
 	github.com/pgvector/pgvector-go v0.4.1
 	github.com/sqlc-dev/pqtype v0.3.0
 	github.com/sqlc-dev/sqlc-testdata v1.0.0
-	gopkg.in/guregu/null.v4 v4.0.0
+	gopkg.in/guregu/null.v6 v6.0.0
 )
 
 require (
