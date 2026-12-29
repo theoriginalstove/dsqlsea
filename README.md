@@ -1,4 +1,4 @@
-# dsqlsea: A Dynamic SQL Compiler (temporary hard fork of sqlc)
+# dsqlsea: A Dynamic SQL Compiler - A hard fork of sqlc
 
 ![go](https://github.com/theoriginalstove/dsqlsea/workflows/go/badge.svg)
 [![Go Report Card](https://goreportcard.com/badge/github.com/theoriginalstove/dsqlsea)](https://goreportcard.com/report/github.com/theoriginalstove/dsqlsea)
@@ -9,7 +9,7 @@ sqlc; see the upstream [overview](https://docs.sqlc.dev) and
 
 ## Overview
 
-- [Documentation](https://docs.sqlc.dev) (upstream sqlc docs)
+- [Documentation](https://dsqlsea.turturo.dev) 
 - [Installation](./docs/overview/install.md)
 - [Community](https://discord.gg/EcXzGe5SEs) (upstream sqlc community)
 
