@@ -119,17 +119,24 @@ message Query {
   repeated string comments = 6 [json_name = "comments"];
   string filename = 7 [json_name = "filename"];
   Identifier insert_into_table = 8 [json_name = "insert_into_table"];
-  repeated string dynamic_order_by = 9;
-  DynamicNode dynamic_where = 10;
+  // 9-15 were moved to DynamicQueryPart
+  reserved 9 to 15;
+  DynamicQueryPart dynamic_query_part = 16;
+}
+
+message DynamicQueryPart {
+  repeated string order_by = 1;
+  DynamicNode where = 2;
   // Static clauses that followed the WHERE clause of a dynamic query.
   // tail_pre (GROUP BY, HAVING, WINDOW) goes before a run-time ORDER BY,
-  string dynamic_tail_pre = 11;
+  string tail_pre = 3;
   // tail_post (ORDER BY, LIMIT, OFFSET, FETCH, FOR) goes after it.
-  string dynamic_tail_post = 12;
+  string tail_post = 4;
   // Clauses from the first parameterised LIMIT or OFFSET
-  repeated DynamicTailPart dynamic_tail_parts = 13;
-  repeated DynamicTailPart dynamic_having_parts = 14;
-  bool dynamic_where_static = 15;
+  repeated DynamicTailPart tail_parts = 5;
+  repeated DynamicTailPart having_parts = 6;
+  bool where_static = 7;
+  bool unfiltered_mutation = 8;
 }
 
 message DynamicTailPart {

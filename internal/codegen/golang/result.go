@@ -3,6 +3,7 @@ package golang
 import (
 	"bufio"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -232,12 +233,12 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 		qpl := int(*options.QueryParameterLimit)
 
 		tailParam := map[int32]bool{}
-		for _, part := range query.GetDynamicTailParts() {
+		for _, part := range query.GetDynamicQueryPart().GetTailParts() {
 			if n := part.GetParamNumber(); n > 0 {
 				tailParam[n] = true
 			}
 		}
-		for _, part := range query.GetDynamicHavingParts() {
+		for _, part := range query.GetDynamicQueryPart().GetHavingParts() {
 			if n := part.GetParamNumber(); n > 0 {
 				tailParam[n] = true
 			}
@@ -252,7 +253,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 		}
 
-		isDynamic := len(dynamicParams) > 0 || len(query.GetDynamicOrderBy()) > 0
+		isDynamic := len(dynamicParams) > 0 || len(query.GetDynamicQueryPart().GetOrderBy()) > 0
 
 		if len(staticParams) == 1 && qpl != 0 {
 			p := staticParams[0]
@@ -312,11 +313,19 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 			dq := &DynamicQuery{
 				StaticCount:  len(headArgs),
-				WhereStatic:  query.GetDynamicWhereStatic(),
+				WhereStatic:  query.GetDynamicQueryPart().GetWhereStatic(),
 				HeadArgs:     joinParamExprs(headArgs),
 				QuestionMark: req.Settings.GetEngine() == "mysql" || req.Settings.GetEngine() == "sqlite",
-				TailPre:      query.GetDynamicTailPre(),
-				TailPost:     query.GetDynamicTailPost(),
+				TailPre:      query.GetDynamicQueryPart().GetTailPre(),
+				TailPost:     query.GetDynamicQueryPart().GetTailPost(),
+			}
+			if query.GetDynamicQueryPart().GetUnfilteredMutation() {
+				switch options.DynamicUnfilteredMutation {
+				case opts.UnfilteredMutationError:
+					dq.Guard = true
+				case opts.UnfilteredMutationWarn:
+					fmt.Fprint(os.Stderr, unfilteredWarning(gq.MethodName))
+				}
 			}
 			preds := make(map[string]DynamicPredicate, len(dynamicParams))
 			tailVar := map[int32]string{}
@@ -362,7 +371,7 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 				preds[p.Column.GetName()] = pred
 			}
 
-			if root := query.GetDynamicWhere(); root != nil {
+			if root := query.GetDynamicQueryPart().GetWhere(); root != nil {
 				var counter int
 				for _, child := range root.GetChildren() {
 					dq.Steps = append(dq.Steps, flattenDynamic(child, preds, "conds", &counter)...)
@@ -370,16 +379,16 @@ func buildQueries(req *plugin.GenerateRequest, options *opts.Options, enums []En
 			}
 
 			var err error
-			dq.HavingParts, err = dynamicTailParts(query.GetDynamicHavingParts(), tailArg, tailVar)
+			dq.HavingParts, err = dynamicTailParts(query.GetDynamicQueryPart().GetHavingParts(), tailArg, tailVar)
 			if err != nil {
 				return nil, fmt.Errorf("dynamic query %q: %w", query.Name, err)
 			}
-			dq.TailParts, err = dynamicTailParts(query.GetDynamicTailParts(), tailArg, tailVar)
+			dq.TailParts, err = dynamicTailParts(query.GetDynamicQueryPart().GetTailParts(), tailArg, tailVar)
 			if err != nil {
 				return nil, fmt.Errorf("dynamic query %q: %w", query.Name, err)
 			}
 
-			for _, col := range query.GetDynamicOrderBy() {
+			for _, col := range query.GetDynamicQueryPart().GetOrderBy() {
 				dq.SortColumns = append(dq.SortColumns, DynamicSortColumn{
 					ConstName: gq.MethodName + "OrderBy" + StructName(col, options),
 					Value:     col,

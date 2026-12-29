@@ -18,6 +18,7 @@ type DynamicQuery struct {
 	TailParts    []DynamicTailPart
 	HavingParts  []DynamicTailPart
 	WhereStatic  bool
+	Guard        bool
 }
 
 type DynamicPredicate struct {
@@ -89,4 +90,8 @@ func dynamicTailParts(parts []*plugin.DynamicTailPart, arg, optVar map[int32]str
 		out = append(out, tp)
 	}
 	return out, nil
+}
+
+func unfilteredWarning(method string) string {
+	return fmt.Sprintf("WARNING: query %q: every WHERE condition is optional, so a call with no option set affects all rows\n", method)
 }

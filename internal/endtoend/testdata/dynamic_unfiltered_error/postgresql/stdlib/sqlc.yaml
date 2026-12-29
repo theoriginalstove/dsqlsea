@@ -1,0 +1,11 @@
+version: '2'
+sql:
+- engine: postgresql
+  schema: schema.sql
+  queries: query.sql
+  gen:
+    go:
+      package: querytest
+      out: go
+      wrap_errors: true
+      dynamic_unfiltered_mutation: error

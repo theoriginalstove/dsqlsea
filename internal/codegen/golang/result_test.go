@@ -76,3 +76,11 @@ func TestPutOutColumns_AlwaysTrueWhenQueryHasColumns(t *testing.T) {
 		t.Error("should be true when we have columns")
 	}
 }
+
+func TestUnfilteredWarning(t *testing.T) {
+	got := unfilteredWarning("PurgeRecords")
+	want := `WARNING: query "PurgeRecords": every WHERE condition is optional, so a call with no option set affects all rows` + "\n"
+	if got != want {
+		t.Errorf("unfilteredWarning() = %q, want %q", got, want)
+	}
+}

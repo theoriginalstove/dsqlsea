@@ -742,3 +742,12 @@ func unmatchedDynamic(params []Parameter, md metadata.Metadata) []string {
 	slices.Sort(missing)
 	return missing
 }
+
+func unfilteredMutation(stmt ast.Node, where *DynamicNode, whereStatic bool) bool {
+	switch stmt.(type) {
+	case *ast.UpdateStmt, *ast.DeleteStmt:
+	default:
+		return false
+	}
+	return !whereStatic && where != nil && len(where.Children) > 0
+}

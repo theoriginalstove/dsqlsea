@@ -170,6 +170,20 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.
 	queryParams = append(queryParams, {{.Arg}})
 	{{- end}}
 	{{- end}}
+{{- if $q.Dynamic.Guard}}
+	if len(conds) == 0 {
+		{{- if eq $q.Cmd ":one"}}
+		var {{$q.Ret.Name}} {{$q.Ret.Type}}
+		return {{$q.Ret.ReturnName}}, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+		{{- else if eq $q.Cmd ":many"}}
+		return nil, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+		{{- else if eq $q.Cmd ":execrows"}}
+		return 0, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+		{{- else}}
+		return {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+		{{- end}}
+	}
+{{- end}}
 {{- if eq $q.Cmd ":one"}}
 	row := q.db.QueryRowContext(ctx, query, queryParams...)
 	var {{$q.Ret.Name}} {{$q.Ret.Type}}
