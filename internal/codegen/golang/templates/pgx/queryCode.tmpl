@@ -74,6 +74,12 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ({{$q.Ret.DefineType}}, error) {
 {{- end}}
 {{- template "dynamicBuildPgx" $q}}
+{{- if $q.Dynamic.Guard}}
+	if len(conds) == 0 {
+		var {{$q.Ret.Name}} {{$q.Ret.Type}}
+		return {{$q.Ret.ReturnName}}, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+	}
+{{- end}}
 	row := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.QueryRow(ctx, query, queryParams...)
 	var {{$q.Ret.Name}} {{$q.Ret.Type}}
 	err := row.Scan({{$q.Ret.Scan}})
@@ -119,6 +125,11 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) ([]{{$q.Ret.DefineType}}, error) {
 {{- end}}
 {{- template "dynamicBuildPgx" $q}}
+{{- if $q.Dynamic.Guard}}
+	if len(conds) == 0 {
+		return nil, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+	}
+{{- end}}
 	rows, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Query(ctx, query, queryParams...)
 	if err != nil {
 		return nil, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", err){{else}}err{{end}}
@@ -186,6 +197,11 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) error {
 {{- end}}
 {{- template "dynamicBuildPgx" $q}}
+{{- if $q.Dynamic.Guard}}
+	if len(conds) == 0 {
+		return {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+	}
+{{- end}}
 	_, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Exec(ctx, query, queryParams...)
 	{{- if $.WrapErrors }}
 	if err != nil {
@@ -229,6 +245,11 @@ func (q *Queries) {{$q.MethodName}}(ctx context.Context, db DBTX, {{$q.Arg.Pair}
 func (q *Queries) {{$q.MethodName}}(ctx context.Context, {{$q.Arg.Pair}}{{if $q.Arg.Pair}}, {{end}}opts {{$q.MethodName}}Opts) (int64, error) {
 {{- end}}
 {{- template "dynamicBuildPgx" $q}}
+{{- if $q.Dynamic.Guard}}
+	if len(conds) == 0 {
+		return 0, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", ErrNoConditions){{else}}ErrNoConditions{{end}}
+	}
+{{- end}}
 	result, err := {{if $.EmitMethodsWithDBArgument}}db{{else}}q.db{{end}}.Exec(ctx, query, queryParams...)
 	if err != nil {
 		return 0, {{if $.WrapErrors}}fmt.Errorf("query {{$q.MethodName}}: %w", err){{else}}err{{end}}

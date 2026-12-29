@@ -69922,13 +69922,16 @@
       "comments": [],
       "filename": "query.sql",
       "insert_into_table": null,
-      "dynamic_order_by": [],
-      "dynamic_where": null,
-      "dynamic_tail_pre": "",
-      "dynamic_tail_post": "",
-      "dynamic_tail_parts": [],
-      "dynamic_having_parts": [],
-      "dynamic_where_static": false
+      "dynamic_query_part": {
+        "order_by": [],
+        "where": null,
+        "tail_pre": "",
+        "tail_post": "",
+        "tail_parts": [],
+        "having_parts": [],
+        "where_static": false,
+        "unfiltered_mutation": false
+      }
     },
     {
       "text": "SELECT id, name, bio FROM authors\nORDER BY name",
@@ -70024,13 +70027,16 @@
       "comments": [],
       "filename": "query.sql",
       "insert_into_table": null,
-      "dynamic_order_by": [],
-      "dynamic_where": null,
-      "dynamic_tail_pre": "",
-      "dynamic_tail_post": "",
-      "dynamic_tail_parts": [],
-      "dynamic_having_parts": [],
-      "dynamic_where_static": false
+      "dynamic_query_part": {
+        "order_by": [],
+        "where": null,
+        "tail_pre": "",
+        "tail_post": "",
+        "tail_parts": [],
+        "having_parts": [],
+        "where_static": false,
+        "unfiltered_mutation": false
+      }
     },
     {
       "text": "INSERT INTO authors (\n          name, bio\n) VALUES (\n  $1, $2\n)\nRETURNING id, name, bio",
@@ -70193,13 +70199,16 @@
         "schema": "",
         "name": "authors"
       },
-      "dynamic_order_by": [],
-      "dynamic_where": null,
-      "dynamic_tail_pre": "",
-      "dynamic_tail_post": "",
-      "dynamic_tail_parts": [],
-      "dynamic_having_parts": [],
-      "dynamic_where_static": false
+      "dynamic_query_part": {
+        "order_by": [],
+        "where": null,
+        "tail_pre": "",
+        "tail_post": "",
+        "tail_parts": [],
+        "having_parts": [],
+        "where_static": false,
+        "unfiltered_mutation": false
+      }
     },
     {
       "text": "DELETE FROM authors\nWHERE id = $1",
@@ -70242,13 +70251,16 @@
       "comments": [],
       "filename": "query.sql",
       "insert_into_table": null,
-      "dynamic_order_by": [],
-      "dynamic_where": null,
-      "dynamic_tail_pre": "",
-      "dynamic_tail_post": "",
-      "dynamic_tail_parts": [],
-      "dynamic_having_parts": [],
-      "dynamic_where_static": false
+      "dynamic_query_part": {
+        "order_by": [],
+        "where": null,
+        "tail_pre": "",
+        "tail_post": "",
+        "tail_parts": [],
+        "having_parts": [],
+        "where_static": false,
+        "unfiltered_mutation": false
+      }
     }
   ],
   "sqlc_version": "v0.3.0",

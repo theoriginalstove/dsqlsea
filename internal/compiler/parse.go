@@ -241,19 +241,22 @@ func (c *Compiler) parseQuery(stmt ast.Node, src string, o opts.Parser) (*Query,
 	}
 
 	return &Query{
-		RawStmt:            raw,
-		Metadata:           md,
-		Params:             anlys.Parameters,
-		Columns:            anlys.Columns,
-		SQL:                trimmed,
-		CodegenSQL:         codegenSQL.Base,
-		DynamicTailPre:     codegenSQL.TailPre,
-		DynamicTailPost:    codegenSQL.TailPost,
-		DynamicTailParts:   codegenSQL.TailParts,
-		DynamicHavingParts: codegenSQL.HavingParts,
-		DynamicWhere:       dynamicWhere,
-		DynamicWhereStatic: codegenSQL.WhereStatic,
-		InsertIntoTable:    anlys.Table,
+		RawStmt:    raw,
+		Metadata:   md,
+		Params:     anlys.Parameters,
+		Columns:    anlys.Columns,
+		SQL:        trimmed,
+		CodegenSQL: codegenSQL.Base,
+		DynamicParts: DynamicQueryParts{
+			TailPre:            codegenSQL.TailPre,
+			TailPost:           codegenSQL.TailPost,
+			TailParts:          codegenSQL.TailParts,
+			HavingParts:        codegenSQL.HavingParts,
+			Where:              dynamicWhere,
+			WhereStatic:        codegenSQL.WhereStatic,
+			UnfilteredMutation: unfilteredMutation(raw.Stmt, dynamicWhere, codegenSQL.WhereStatic),
+		},
+		InsertIntoTable: anlys.Table,
 	}, nil
 }
 

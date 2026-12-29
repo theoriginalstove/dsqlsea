@@ -1,0 +1,2 @@
+# package querytest
+error generating code: invalid options: dynamic_unfiltered_mutation must be "allow", "warn", or "error", not "maybe"

@@ -41,6 +41,7 @@ type tmplCtx struct {
 	EmitAllEnumValues         bool
 	UsesCopyFrom              bool
 	UsesBatch                 bool
+	UsesNoConditionsErr       bool
 	OmitSqlcVersion           bool
 	BuildTags                 string
 	WrapErrors                bool
@@ -185,6 +186,7 @@ func generate(req *plugin.GenerateRequest, options *opts.Options, enums []Enum, 
 		EmitAllEnumValues:         options.EmitAllEnumValues,
 		UsesCopyFrom:              usesCopyFrom(queries),
 		UsesBatch:                 usesBatch(queries),
+		UsesNoConditionsErr:       usesNoConditionsErr(queries),
 		SQLDriver:                 parseDriver(options.SqlPackage),
 		Q:                         "`",
 		Package:                   options.Package,
@@ -350,6 +352,15 @@ func usesCopyFrom(queries []Query) bool {
 func usesBatch(queries []Query) bool {
 	for _, q := range queries {
 		if slices.Contains([]string{metadata.CmdBatchExec, metadata.CmdBatchMany, metadata.CmdBatchOne}, q.Cmd) {
+			return true
+		}
+	}
+	return false
+}
+
+func usesNoConditionsErr(queries []Query) bool {
+	for _, q := range queries {
+		if q.Dynamic != nil && q.Dynamic.Guard {
 			return true
 		}
 	}

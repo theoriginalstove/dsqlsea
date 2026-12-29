@@ -1992,3 +1992,70 @@ func TestUnmatchedDynamic(t *testing.T) {
 		})
 	}
 }
+
+func TestUnfilteredMutation(t *testing.T) {
+	optional := groupNode("AND", leafNode("status"))
+
+	tests := []struct {
+		name        string
+		stmt        ast.Node
+		where       *DynamicNode
+		whereStatic bool
+		want        bool
+	}{
+		{
+			name:  "delete_all_conditions_optional",
+			stmt:  &ast.DeleteStmt{},
+			where: optional,
+			want:  true,
+		},
+		{
+			name:  "update_all_conditions_optional",
+			stmt:  &ast.UpdateStmt{},
+			where: optional,
+			want:  true,
+		},
+		{
+			name:  "update_optional_or_group",
+			stmt:  &ast.UpdateStmt{},
+			where: groupNode("AND", groupNode("OR", leafNode("name"), leafNode("status"))),
+			want:  true,
+		},
+		{
+			name:        "delete_with_static_condition",
+			stmt:        &ast.DeleteStmt{},
+			where:       optional,
+			whereStatic: true,
+		},
+		{
+			name:        "update_with_static_condition",
+			stmt:        &ast.UpdateStmt{},
+			where:       optional,
+			whereStatic: true,
+		},
+		{
+			name:  "select_all_conditions_optional",
+			stmt:  &ast.SelectStmt{},
+			where: optional,
+		},
+		{
+			// Dynamic only through a LIMIT parameter: the WHERE has nothing optional.
+			name:  "delete_no_optional_where_conditions",
+			stmt:  &ast.DeleteStmt{},
+			where: groupNode("AND"),
+		},
+		{
+			name: "delete_without_dynamic_tree",
+			stmt: &ast.DeleteStmt{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := unfilteredMutation(tt.stmt, tt.where, tt.whereStatic)
+			if got != tt.want {
+				t.Errorf("unfilteredMutation() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

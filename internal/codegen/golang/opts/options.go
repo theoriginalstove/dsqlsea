@@ -46,6 +46,7 @@ type Options struct {
 	OutputFilesSuffix            string            `json:"output_files_suffix,omitempty" yaml:"output_files_suffix"`
 	InflectionExcludeTableNames  []string          `json:"inflection_exclude_table_names,omitempty" yaml:"inflection_exclude_table_names"`
 	WrapErrors                   bool              `json:"wrap_errors,omitempty" yaml:"wrap_errors"`
+	DynamicUnfilteredMutation    string            `json:"dynamic_unfiltered_mutation,omitempty" yaml:"dynamic_unfiltered_mutation"`
 	QueryParameterLimit          *int32            `json:"query_parameter_limit,omitempty" yaml:"query_parameter_limit"`
 	OmitSqlcVersion              bool              `json:"omit_sqlc_version,omitempty" yaml:"omit_sqlc_version"`
 	OmitUnusedStructs            bool              `json:"omit_unused_structs,omitempty" yaml:"omit_unused_structs"`
@@ -161,12 +162,29 @@ func parseGlobalOpts(req *plugin.GenerateRequest) (*GlobalOptions, error) {
 	return &options, nil
 }
 
+const (
+	UnfilteredMutationAllow = "allow"
+	UnfilteredMutationWarn  = "warn"
+	UnfilteredMutationError = "error"
+)
+
 func ValidateOpts(opts *Options) error {
 	if opts.EmitMethodsWithDbArgument && opts.EmitPreparedQueries {
 		return fmt.Errorf("invalid options: emit_methods_with_db_argument and emit_prepared_queries options are mutually exclusive")
 	}
 	if *opts.QueryParameterLimit < 0 {
 		return fmt.Errorf("invalid options: query parameter limit must not be negative")
+	}
+
+	switch opts.DynamicUnfilteredMutation {
+	case "", UnfilteredMutationAllow, UnfilteredMutationWarn, UnfilteredMutationError:
+	default:
+		return fmt.Errorf("invalid options: dynamic_unfiltered_mutation must be %q, %q, or %q, not %q",
+			UnfilteredMutationAllow,
+			UnfilteredMutationWarn,
+			UnfilteredMutationError,
+			opts.DynamicUnfilteredMutation,
+		)
 	}
 
 	if err := validateModelsOptions(opts); err != nil {

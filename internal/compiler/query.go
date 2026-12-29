@@ -48,28 +48,35 @@ type Query struct {
 	// CodegenSQL is the stripped base query emitted as the Go const for
 	// dynamic queries as annotated by @dynamic|@dynamic-sort. This should be empty for normal queries.
 	CodegenSQL   string
-	DynamicWhere *DynamicNode
-	// DynamicTailPre and DynamicTailPost are the static clauses that followed a WHERE clause
-	// in a dynamic query.
-	DynamicTailPre  string // GROUP BY, HAVING, WINDOW
-	DynamicTailPost string // ORDER BY, LIMIT, OFFSET, FETCH, FOR
-	// DynamicTailParts are the clauses from the first parameterised LIMIT or OFFSET
-	DynamicTailParts []DynamicTailPart
-	// DynamicHavingParts are the AND terms of a HAVING clause that holds a parameter
-	DynamicHavingParts []DynamicTailPart
-	// DynamicWhereStatic reports whether the query text ends inside a WHERE clause
-	// so runtime conditions are joined with AND instead of WHERE
-	DynamicWhereStatic bool
-	SQL                string
-	Metadata           metadata.Metadata
-	Columns            []*Column
-	Params             []Parameter
+	SQL          string
+	Metadata     metadata.Metadata
+	Columns      []*Column
+	Params       []Parameter
+	DynamicParts DynamicQueryParts
 
 	// Needed for CopyFrom
 	InsertIntoTable *ast.TableName
 
 	// Needed for vet
 	RawStmt *ast.RawStmt
+}
+
+type DynamicQueryParts struct {
+	Where *DynamicNode
+	// TailPre and DynamicTailPost are the static clauses that followed a WHERE clause
+	// in a dynamic query.
+	TailPre  string // GROUP BY, HAVING, WINDOW
+	TailPost string // ORDER BY, LIMIT, OFFSET, FETCH, FOR
+	// TailParts are the clauses from the first parameterised LIMIT or OFFSET
+	TailParts []DynamicTailPart
+	// HavingParts are the AND terms of a HAVING clause that holds a parameter
+	HavingParts []DynamicTailPart
+	// WhereStatic reports whether the query text ends inside a WHERE clause
+	// so runtime conditions are joined with AND instead of WHERE
+	WhereStatic bool
+	// UnfilteredMutation reports an UPDATE or DELETE whose WHERE conditions
+	// are all optional
+	UnfilteredMutation bool
 }
 
 type Parameter struct {

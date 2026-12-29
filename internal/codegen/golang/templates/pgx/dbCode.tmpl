@@ -1,4 +1,9 @@
 {{define "dbCodeTemplatePgx"}}
+{{if .UsesNoConditionsErr}}
+// ErrNoConditions is returned by a query whose WHERE conditions are all
+// optional when it is called with none of them set.
+var ErrNoConditions = errors.New("no conditions set for a query whose WHERE clause is entirely optional")
+{{end}}
 
 type DBTX interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)

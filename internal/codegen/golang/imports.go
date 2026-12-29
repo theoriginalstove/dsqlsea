@@ -140,6 +140,10 @@ func (i *importer) dbImports() fileImports {
 		}
 	}
 
+	if usesNoConditionsErr(i.Queries) {
+		std = append(std, ImportSpec{Path: "errors"})
+	}
+
 	sort.Slice(std, func(i, j int) bool { return std[i].Path < std[j].Path })
 	sort.Slice(pkg, func(i, j int) bool { return pkg[i].Path < pkg[j].Path })
 	return fileImports{Std: std, Dep: pkg}
