@@ -6,9 +6,9 @@ package override
 
 import (
 	orm "database/sql"
+	null "github.com/aarondl/null/v9"
 	"github.com/gofrs/uuid"
 	fuid "github.com/gofrs/uuid"
-	null "github.com/volatiletech/null/v8"
 	null_v4 "gopkg.in/guregu/null.v4"
 )
 
