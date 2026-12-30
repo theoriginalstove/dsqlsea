@@ -98,6 +98,16 @@ func (c *cc) convert(node meyer.Node) ast.Node {
 		return c.convertFuncCall(n)
 
 	case *meyer.Ident:
+		// SQLite has no boolean literals: TRUE and FALSE are identifiers that
+		// name a constant when no column does.
+		if n.Quote == meyer.QuoteNone {
+			if isTrue := strings.EqualFold(n.Name, "true"); isTrue || strings.EqualFold(n.Name, "false") {
+				return &ast.A_Const{
+					Val:      &ast.Boolean{Boolval: isTrue},
+					Location: n.Pos(),
+				}
+			}
+		}
 		return c.columnRef(n.Pos(), n)
 
 	case *meyer.InExpr:
