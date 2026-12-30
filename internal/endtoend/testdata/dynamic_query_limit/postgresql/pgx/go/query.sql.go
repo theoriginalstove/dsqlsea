@@ -216,8 +216,8 @@ WHERE tenant_id = $1
 
 type ListRecordsPageParams struct {
 	TenantID   int64
-	PageOffset int32
 	PageSize   int32
+	PageOffset int32
 }
 
 type ListRecordsPageRow struct {
