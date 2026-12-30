@@ -9,7 +9,7 @@ import (
 	"github.com/theoriginalstove/dsqlsea/internal/sql/astutils"
 	"github.com/theoriginalstove/dsqlsea/internal/sql/catalog"
 	"github.com/theoriginalstove/dsqlsea/internal/sql/named"
-	"github.com/theoriginalstove/dsqlsea/internal/sql/rewrite"
+	"github.com/theoriginalstove/dsqlsea/internal/sql/preprocess"
 	"github.com/theoriginalstove/dsqlsea/internal/sql/sqlerr"
 )
 
@@ -21,7 +21,7 @@ func dataType(n *ast.TypeName) string {
 	}
 }
 
-func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, args []paramRef, params *named.ParamSet, embeds rewrite.EmbedSet) ([]Parameter, error) {
+func (comp *Compiler) resolveCatalogRefs(qc *QueryCatalog, rvs []*ast.RangeVar, args []paramRef, params *named.ParamSet, embeds preprocess.EmbedSet) ([]Parameter, error) {
 	c := comp.catalog
 
 	aliasMap := map[string]*ast.TableName{}
