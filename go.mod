@@ -6,7 +6,6 @@ toolchain go1.27.5
 
 require (
 	cel.dev/cel-go v0.33.5
-	github.com/antlr4-go/antlr/v4 v4.13.1
 	github.com/cubicdaiya/gonp v1.0.4
 	github.com/davecgh/go-spew v1.1.1
 	github.com/fatih/structtag v1.2.0
@@ -21,6 +20,7 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/sqlc-dev/doubleclick v1.1.0
 	github.com/sqlc-dev/marino v0.4.0
+	github.com/sqlc-dev/meyer v0.1.3
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/wasilibs/go-pgquery v0.0.0-20261224024513-1076f2164d90
 	github.com/xeipuuv/gojsonschema v1.2.0
@@ -33,6 +33,7 @@ require (
 require (
 	cel.dev/expr v0.25.3 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
+	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
